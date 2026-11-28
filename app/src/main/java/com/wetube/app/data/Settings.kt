@@ -1,0 +1,115 @@
+package com.wetube.app.data
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.DocumentsContract
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+/** Picks the Arabic or English text according to the language chosen in Settings. */
+fun t(ar: String, en: String): String = if (Settings.isEnglish) en else ar
+
+/** User preferences: where downloads are saved, MP3 quality. */
+object Settings {
+    private const val PREFS = "settings"
+    private const val KEY_TREE = "save_tree"
+    private const val KEY_MP3 = "mp3_kbps"
+
+    private val _saveTree = MutableStateFlow<Uri?>(null)
+    /** Folder picked by the user (SD card or anywhere), or null for Download/WeTube. */
+    val saveTree: StateFlow<Uri?> = _saveTree
+
+    private const val KEY_GALLERY = "gallery"
+    private val _gallery = MutableStateFlow(false)
+    /** Save videos to Movies/WeTube (shown in the Gallery) and audio to Music/WeTube. */
+    val gallery: StateFlow<Boolean> = _gallery
+
+    fun setGallery(context: Context, on: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_GALLERY, on).apply()
+        _gallery.value = on
+    }
+
+    private const val KEY_LANG = "lang"
+    @Volatile var isEnglish = false
+        private set
+    fun setEnglish(context: Context, en: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_LANG, en).apply()
+        isEnglish = en
+    }
+
+    private const val KEY_THEME = "theme"
+    private const val KEY_ACCENT = "accent"
+    /** 0 = dark, 1 = light, 2 = follow system. */
+    private val _theme = MutableStateFlow(0)
+    val theme: StateFlow<Int> = _theme
+    private val _accent = MutableStateFlow(0)
+    val accent: StateFlow<Int> = _accent
+    fun setTheme(context: Context, v: Int) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_THEME, v).apply(); _theme.value = v
+    }
+    fun setAccent(context: Context, v: Int) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_ACCENT, v).apply(); _accent.value = v
+    }
+
+    private const val KEY_AUTO_UPDATE = "auto_update"
+    private val _autoUpdate = MutableStateFlow(true)
+    val autoUpdate: StateFlow<Boolean> = _autoUpdate
+    fun setAutoUpdate(context: Context, on: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_AUTO_UPDATE, on).apply()
+        _autoUpdate.value = on
+    }
+
+    private val _mp3Kbps = MutableStateFlow(192)
+    val mp3Kbps: StateFlow<Int> = _mp3Kbps
+
+    fun init(context: Context) {
+        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        _saveTree.value = p.getString(KEY_TREE, null)?.let { Uri.parse(it) }?.takeIf { uri ->
+            context.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isWritePermission }
+        }
+        _mp3Kbps.value = p.getInt(KEY_MP3, 192)
+        _gallery.value = false
+        _theme.value = p.getInt(KEY_THEME, 0)
+        isEnglish = p.getBoolean(KEY_LANG, false)
+        _accent.value = p.getInt(KEY_ACCENT, 0)
+        _autoUpdate.value = p.getBoolean(KEY_AUTO_UPDATE, true)
+    }
+
+    fun setSaveTree(context: Context, uri: Uri?) {
+        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val old = _saveTree.value
+        if (old != null && old != uri) runCatching {
+            context.contentResolver.releasePersistableUriPermission(
+                old, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+        }
+        if (uri != null) {
+            context.contentResolver.takePersistableUriPermission(
+                uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+        }
+        p.edit().putString(KEY_TREE, uri?.toString()).apply()
+        _saveTree.value = uri
+    }
+
+    fun setMp3Kbps(context: Context, kbps: Int) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_MP3, kbps).apply()
+        _mp3Kbps.value = kbps
+    }
+
+    /** Human-readable folder name, e.g. "SD card: Movies" or "Download/WeTube". */
+    fun describe(uri: Uri?): String {
+        if (uri == null) return t("داخل البرنامج", "Inside the app")
+        val id = runCatching { DocumentsContract.getTreeDocumentId(uri) }.getOrNull() ?: return uri.toString()
+        val volume = id.substringBefore(':')
+        val path = id.substringAfter(':', "").ifBlank { "/" }
+        val where = when {
+            volume.equals("primary", true) -> t("الذاكرة الداخلية", "Internal storage")
+            volume.equals("home", true) -> t("المستندات", "Documents")
+            volume.matches(Regex("[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}")) -> t("بطاقة SD", "SD card")
+            else -> volume
+        }
+        return "$where: $path"
+    }
+}

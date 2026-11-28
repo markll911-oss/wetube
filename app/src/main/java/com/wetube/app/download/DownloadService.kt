@@ -1,0 +1,82 @@
+package com.wetube.app.download
+
+import com.wetube.app.data.t
+import android.app.Notification
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.ServiceCompat
+import com.wetube.app.App
+import com.wetube.app.R
+import com.wetube.app.ui.MainActivity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+
+/** Keeps downloads running while the app is in the background. */
+class DownloadService : Service() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var worker: Job? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0
+        ServiceCompat.startForeground(this, NOTIF_ID, build(t("جارٍ التحميل", "Downloading"), "", 0f), type)
+        if (worker?.isActive != true) {
+            worker = scope.launch {
+                val notifier = launch {
+                    DownloadQueue.jobs.collectLatest { jobs ->
+                        val running = jobs.firstOrNull { it.state == JobState.RUNNING } ?: return@collectLatest
+                        val left = jobs.count { it.state == JobState.QUEUED }
+                        val text = "${(running.progress * 100).toInt()}% · " + running.stage + if (left > 0) t(" · $left في الانتظار", " · $left waiting") else ""
+                        runCatching {
+                            NotificationManagerCompat.from(this@DownloadService)
+                                .notify(NOTIF_ID, build(running.item.title, text, running.progress))
+                        }
+                    }
+                }
+                while (true) {
+                    val job = DownloadQueue.nextQueued() ?: break
+                    DownloadQueue.run(this@DownloadService, job)
+                }
+                notifier.cancel()
+                ServiceCompat.stopForeground(this@DownloadService, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun build(title: String, text: String, progress: Float): Notification {
+        val open = PendingIntent.getActivity(
+            this, 1, Intent(this, MainActivity::class.java).putExtra("tab", "downloads"),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        return NotificationCompat.Builder(this, App.CHANNEL_DOWNLOADS)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setOnlyAlertOnce(true)
+            .setOngoing(true)
+            .setContentIntent(open)
+            .setProgress(100, (progress * 100).toInt(), progress <= 0f)
+            .build()
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    companion object { const val NOTIF_ID = 42 }
+}

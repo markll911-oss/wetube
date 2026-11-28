@@ -1,0 +1,100 @@
+package com.wetube.app.ui
+
+import android.app.Activity
+import android.content.Context
+import android.graphics.Color
+import android.media.AudioManager
+import android.view.GestureDetector
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.ViewConfiguration
+import android.widget.FrameLayout
+import android.widget.TextView
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.PlayerView
+import kotlin.math.abs
+
+/**
+ * PlayerView with gestures: double-tap left/right side to jump 10 s, swipe up/down on the left
+ * half for brightness and on the right half for volume.
+ */
+@UnstableApi
+class GesturePlayerView(context: Context) : PlayerView(context) {
+    private val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val slop = ViewConfiguration.get(context).scaledTouchSlop * 2
+    private val label = TextView(context).apply {
+        setTextColor(Color.WHITE)
+        textSize = 20f
+        setPadding(36, 18, 36, 18)
+        setBackgroundColor(0x99000000.toInt())
+        visibility = GONE
+    }
+    private val hide = Runnable { label.visibility = GONE }
+
+    private var downX = 0f
+    private var downY = 0f
+    private var dragging = false
+    private var leftSide = false
+    private var startValue = 0f
+
+    private val detector = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
+        override fun onDoubleTap(e: MotionEvent): Boolean {
+            val p = player ?: return false
+            if (e.x < width / 2f) { p.seekBack(); flash("⏪ 10") } else { p.seekForward(); flash("10 ⏩") }
+            return true
+        }
+    })
+
+    init {
+        overlayFrameLayout?.addView(label, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+    }
+
+    private fun flash(text: String) {
+        label.text = text
+        label.visibility = VISIBLE
+        removeCallbacks(hide)
+        postDelayed(hide, 700)
+    }
+
+    private fun window() = (context as? Activity)?.window
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        detector.onTouchEvent(ev)
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = ev.x; downY = ev.y; dragging = false
+                leftSide = ev.x < width / 2f
+                startValue = if (leftSide) {
+                    val b = window()?.attributes?.screenBrightness ?: -1f
+                    if (b < 0) 0.5f else b
+                } else {
+                    audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                }
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val dy = downY - ev.y
+                if (!dragging && abs(dy) > slop && abs(dy) > abs(ev.x - downX) * 1.5f && height > 0) {
+                    dragging = true
+                    // Tell the controller the touch is over, we take it from here.
+                    val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+                    super.dispatchTouchEvent(cancel); cancel.recycle()
+                }
+                if (dragging) {
+                    val v = (startValue + dy / (height * 0.8f)).coerceIn(0f, 1f)
+                    if (leftSide) {
+                        window()?.let { w -> w.attributes = w.attributes.apply { screenBrightness = v.coerceAtLeast(0.01f) } }
+                        flash("☀ ${(v * 100).toInt()}%")
+                    } else {
+                        val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                        audio.setStreamVolume(AudioManager.STREAM_MUSIC, (v * max).toInt(), 0)
+                        flash("🔊 ${(v * 100).toInt()}%")
+                    }
+                    return true
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (dragging) { dragging = false; return true }
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+}

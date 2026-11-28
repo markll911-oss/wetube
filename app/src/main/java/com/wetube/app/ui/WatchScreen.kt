@@ -1,0 +1,302 @@
+package com.wetube.app.ui
+
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material.icons.filled.Share
+import com.wetube.app.data.t
+import android.view.ViewGroup
+import androidx.annotation.OptIn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.PictureInPictureAlt
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.RepeatOne
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+import coil.compose.AsyncImage
+import com.wetube.app.data.VideoItem
+import com.wetube.app.data.YouTubeRepo
+import com.wetube.app.player.PlayerConnection
+import com.wetube.app.player.toVideoItem
+
+@OptIn(UnstableApi::class)
+@Composable
+fun PlayerSurface(fullscreen: Boolean, onToggleFullscreen: () -> Unit, modifier: Modifier = Modifier, pip: Boolean = false) {
+    val controller by PlayerConnection.controller.collectAsState()
+    val state by PlayerConnection.state.collectAsState()
+    Box(modifier.background(Color.Black)) {
+        AndroidView(
+            factory = { ctx ->
+                GesturePlayerView(ctx).apply {
+                    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                    setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
+                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    setShowNextButton(true)
+                    setShowPreviousButton(true)
+                    setShowShuffleButton(true)
+                    setShowSubtitleButton(true)
+                    setRepeatToggleModes(
+                        androidx.media3.common.util.RepeatModeUtil.REPEAT_TOGGLE_MODE_ONE or
+                            androidx.media3.common.util.RepeatModeUtil.REPEAT_TOGGLE_MODE_ALL
+                    )
+                    controllerShowTimeoutMs = 3000
+                    isFocusable = true
+                    isFocusableInTouchMode = true
+                    // Keyboard: space = play/pause, arrows = seek, handled by PlayerView when focused.
+                    requestFocus()
+                }
+            },
+            update = { view ->
+                if (view.player !== controller) view.player = controller
+                view.keepScreenOn = state.isPlaying
+                view.useController = !pip
+                view.setFullscreenButtonState(fullscreen)
+                view.setFullscreenButtonClickListener { onToggleFullscreen() }
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+        if (state.error != null) {
+            Text(
+                t("تعذّر التشغيل: ${state.error}", "Playback failed: ${state.error}"), color = Color.White,
+                modifier = Modifier.align(Alignment.TopCenter).background(Color(0xAA8B0000)).padding(8.dp)
+            )
+        }
+    }
+}
+
+@Composable
+fun WatchScreen(actions: VideoActions, onOpen: (VideoItem) -> Unit, fullscreen: Boolean, onToggleFullscreen: () -> Unit) {
+    val state by PlayerConnection.state.collectAsState()
+    val controller by PlayerConnection.controller.collectAsState()
+    val cur = state.current
+    var related by remember { mutableStateOf<List<VideoItem>>(emptyList()) }
+    var details by remember { mutableStateOf<VideoItem?>(null) }
+    var loading by remember { mutableStateOf(false) }
+
+    LaunchedEffect(cur?.url) {
+        related = emptyList(); details = null
+        val url = cur?.url ?: return@LaunchedEffect
+        if (cur.isLocal || url.isBlank()) return@LaunchedEffect
+        loading = true
+        runCatching { YouTubeRepo.streamInfo(url) }.onSuccess { info ->
+            related = YouTubeRepo.related(info)
+            details = YouTubeRepo.toItem(info)
+        }
+        loading = false
+    }
+
+    val shown = details ?: cur
+    val colors = rememberArtColors(shown?.thumbnail ?: cur?.thumbnail, MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.primary)
+
+    if (fullscreen) {
+        if (state.audioOnly) MusicPlayer(colors, Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
+        else PlayerSurface(true, onToggleFullscreen, Modifier.fillMaxSize())
+        return
+    }
+
+    // Queue snapshot (refreshes whenever the player state changes).
+    val queue = remember(state) { PlayerConnection.queue().mapNotNull { it.toVideoItem() } }
+    val playerSlot: @Composable (Boolean) -> Unit = { wideLayout ->
+        androidx.compose.animation.Crossfade(state.audioOnly, label = "mode") { audio ->
+            if (audio) MusicPlayer(colors, Modifier.fillMaxWidth())
+            else PlayerSurface(false, onToggleFullscreen, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(if (wideLayout) 16.dp else 0.dp)))
+        }
+    }
+
+    val backdropUrl = shown?.thumbnail ?: cur?.thumbnail
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        if (backdropUrl != null) coil.compose.AsyncImage(
+            model = backdropUrl, contentDescription = null,
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            modifier = Modifier.fillMaxWidth().fillMaxHeight(0.7f).blur(70.dp).graphicsLayer { alpha = 0.55f },
+        )
+        Box(Modifier.fillMaxSize().background(
+            androidx.compose.ui.graphics.Brush.verticalGradient(
+                0f to colors.deep.copy(alpha = 0.45f), 0.35f to MaterialTheme.colorScheme.background.copy(alpha = 0.55f),
+                0.7f to MaterialTheme.colorScheme.background
+            )
+        ))
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = maxWidth >= 900.dp
+        if (wide) {
+            Row(Modifier.fillMaxSize()) {
+                LazyColumn(Modifier.weight(1f).fillMaxHeight().padding(12.dp)) {
+                    item { playerSlot(true) }
+                    item { InfoBlock(shown, state.audioOnly, state.repeatMode, state.shuffle, actions, controller, onToggleFullscreen, colors.accent) }
+                }
+                LazyColumn(Modifier.width(400.dp).fillMaxHeight().padding(top = 12.dp, end = 8.dp)) {
+                    sidePanel(queue, state.index, related, loading, actions, onOpen)
+                }
+            }
+        } else {
+            LazyColumn(Modifier.fillMaxSize()) {
+                item { playerSlot(false) }
+                item { Box(Modifier.padding(horizontal = 12.dp)) { InfoBlock(shown, state.audioOnly, state.repeatMode, state.shuffle, actions, controller, onToggleFullscreen, colors.accent) } }
+                sidePanel(queue, state.index, related, loading, actions, onOpen)
+            }
+        }
+    }
+    }
+}
+
+private fun LazyListScope.sidePanel(
+    queue: List<VideoItem>, index: Int, related: List<VideoItem>, loading: Boolean,
+    actions: VideoActions, onOpen: (VideoItem) -> Unit,
+) {
+    if (queue.size > 1) {
+        item { SectionTitle(t("قائمة التشغيل الحالية (${index + 1}/${queue.size})", "Now playing (${index + 1}/${queue.size})")) }
+        itemsIndexed(queue, key = { i, v -> "q$i" + v.key }) { i, v ->
+            VideoRow(v, { PlayerConnection.controller.value?.seekTo(i, 0) }, null, highlighted = i == index)
+        }
+    }
+    item { SectionTitle(t("فيديوهات مقترحة", "Suggested videos")) }
+    if (loading) item { Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
+    items(related, key = { "r" + it.url }) { v -> VideoRow(v, { onOpen(v) }, actions) }
+}
+
+@Composable
+private fun InfoBlock(item: VideoItem?, audioOnly: Boolean, repeatMode: Int, shuffle: Boolean, actions: VideoActions, controller: Player?, onToggleFullscreen: () -> Unit, accent: Color) {
+    if (item == null) return
+    Column(Modifier.padding(vertical = 12.dp)) {
+        Text(item.title, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        if (item.uploader.isNotBlank()) Text(
+            item.uploader + if (item.uploaderUrl != null) "  ›" else "",
+            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp,
+            modifier = Modifier.clickable(enabled = item.uploaderUrl != null) { item.uploaderUrl?.let(actions.onOpenChannel) },
+        )
+        Row(Modifier.padding(top = 12.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (!item.isLocal) {
+                androidx.compose.material3.Button(onClick = { actions.onDownload(item) }, modifier = Modifier.weight(1f).height(48.dp),
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color(0xFF101418))) {
+                    Icon(Icons.Default.Download, null, Modifier.size(20.dp))
+                    Text(t("  تحميل الفيديو / MP3", "  Download video / MP3"), fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+            } else Spacer(Modifier.weight(1f))
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            RoundAction(Icons.AutoMirrored.Filled.PlaylistAdd, t("حفظ", "Save")) { actions.onAddToPlaylist(item) }
+            if (!item.isLocal && item.url.isNotBlank()) RoundAction(Icons.Default.Share, t("مشاركة", "Share")) {
+                val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                    .putExtra(android.content.Intent.EXTRA_SUBJECT, item.title)
+                    .putExtra(android.content.Intent.EXTRA_TEXT, item.url)
+                ctx.startActivity(android.content.Intent.createChooser(send, t("مشاركة", "Share")))
+            }
+            WatchMoreMenu(item, audioOnly, actions, controller, onToggleFullscreen)
+        }
+        if (audioOnly) Text(t("🎧 وضع الصوت فقط", "🎧 Audio-only mode"), fontSize = 13.sp, color = accent,
+            modifier = Modifier.padding(top = 6.dp).clickable { PlayerConnection.setAudioOnly(false) })
+    }
+}
+
+@Composable
+private fun RoundAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    Column(
+        Modifier.padding(start = 6.dp).clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(38.dp).clip(androidx.compose.foundation.shape.CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.8f)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(20.dp))
+        }
+        Text(label, fontSize = 11.sp, maxLines = 1)
+    }
+}
+
+@Composable
+private fun WatchMoreMenu(item: VideoItem, audioOnly: Boolean, actions: VideoActions, controller: Player?, onToggleFullscreen: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    var speedOpen by remember { mutableStateOf(false) }
+    val state by PlayerConnection.state.collectAsState()
+    val speed = remember(state) { controller?.playbackParameters?.speed ?: 1f }
+    val act = androidx.compose.ui.platform.LocalContext.current as? MainActivity
+    Box {
+        androidx.compose.material3.IconButton(onClick = { open = true }) { Icon(Icons.Default.MoreVert, t("المزيد", "More")) }
+        androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false; speedOpen = false }) {
+            if (!speedOpen) {
+                if (!item.isLocal) androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(if (audioOnly) t("عرض الفيديو", "Show video") else t("صوت فقط", "Audio only")) },
+                    leadingIcon = { Icon(Icons.Default.Headphones, null) },
+                    onClick = { PlayerConnection.setAudioOnly(!audioOnly); open = false },
+                )
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(t("السرعة: ", "Speed: ") + fmtSpeed(speed)) },
+                    leadingIcon = { Icon(Icons.Default.Speed, null) },
+                    onClick = { speedOpen = true },
+                )
+                if (!audioOnly && android.os.Build.VERSION.SDK_INT >= 26) androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(t("نافذة صغيرة", "Mini window")) },
+                    leadingIcon = { Icon(Icons.Default.PictureInPictureAlt, null) },
+                    onClick = { open = false; act?.enterPip() },
+                )
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(t("ملء الشاشة", "Full screen")) },
+                    leadingIcon = { Icon(Icons.Default.Fullscreen, null) },
+                    onClick = { open = false; onToggleFullscreen() },
+                )
+            } else {
+                listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f).forEach { v ->
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(fmtSpeed(v) + if (v == speed) "  ✓" else "") },
+                        onClick = { controller?.setPlaybackSpeed(v); open = false; speedOpen = false },
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun fmtSpeed(v: Float) = (if (v % 1f == 0f) v.toInt().toString() else v.toString()) + "x"

@@ -1,0 +1,6 @@
+{
+  "version": "2.6",
+  "versionCode": 17,
+  "apk": "https://raw.githubusercontent.com/markll911-oss/wetube/main/releases/WeTube.apk",
+  "notes": "التحميلات تبقى بعد إغلاق البرنامج، وتكمل بعد تغيير الواي فاي، مع إيقاف مؤقت ونسبة التحميل."
+}

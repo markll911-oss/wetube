@@ -1,0 +1,496 @@
+package com.wetube.app.ui
+
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.layout.fillMaxHeight
+import kotlinx.coroutines.launch
+import com.wetube.app.data.t
+import android.Manifest
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.DownloadForOffline
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.lifecycleScope
+import com.wetube.app.data.VideoItem
+import com.wetube.app.data.YouTubeRepo
+import com.wetube.app.player.PlayerConnection
+import kotlinx.coroutines.launch
+
+sealed interface Screen {
+    data object Home : Screen
+    data object Downloads : Screen
+    data object Playlists : Screen
+    data class PlaylistDetail(val id: String) : Screen
+    data object Watch : Screen
+    data object Settings : Screen
+    data class Channel(val url: String) : Screen
+}
+
+class MainActivity : ComponentActivity() {
+    private val stack = mutableStateListOf<Screen>(Screen.Home)
+    private var fullscreen by mutableStateOf(false)
+    private var inPip by mutableStateOf(false)
+
+    /** Small floating video window on top of other apps. */
+    fun enterPip() {
+        if (Build.VERSION.SDK_INT < 26) return
+        val s = PlayerConnection.state.value
+        if (!s.hasItems || s.audioOnly) return
+        runCatching {
+            enterPictureInPictureMode(
+                android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(16, 9)).build()
+            )
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        // Going home while a video plays on the player screen: keep watching in a small window.
+        val s = PlayerConnection.state.value
+        if (stack.lastOrNull() == Screen.Watch && s.isPlaying && !s.audioOnly) enterPip()
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        inPip = isInPictureInPictureMode
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        PlayerConnection.connect(this)
+        askPermissions()
+
+        // Keep the screen on while anything plays (video or audio), as requested.
+        lifecycleScope.launch {
+            PlayerConnection.state.collect { s ->
+                if (s.isPlaying || (s.playWhenReady && s.buffering)) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+        }
+        com.wetube.app.download.DownloadQueue.resumePending(this)
+        handleIntent(intent)
+        if (savedInstanceState?.getString("tab") == "settings") { navigateTab(Screen.Home); stack.add(Screen.Settings) }
+
+        setContent {
+            WeTubeTheme {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    AppRoot()
+                    SplashOverlay(show = savedInstanceState == null)
+                }
+            }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (stack.lastOrNull() == Screen.Settings) outState.putString("tab", "settings")
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        PlayerConnection.connect(this)
+        PlayerConnection.setVideoEnabled(true)
+    }
+
+    override fun onStop() {
+        // In the background only the sound is needed: stop fetching video to save data.
+        if (!isChangingConfigurations) PlayerConnection.setVideoEnabled(false)
+        super.onStop()
+    }
+
+    private fun handleIntent(intent: Intent?) {
+        if (intent == null) return
+        if (intent.getStringExtra("tab") == "downloads") navigateTab(Screen.Downloads)
+        if (intent.action == Intent.ACTION_SEND) {
+            val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
+            val url = YouTubeRepo.normalizeVideoUrl(text) ?: return
+            pendingOpen = VideoItem(url = url, title = "…")
+        }
+    }
+
+    private var pendingOpen by mutableStateOf<VideoItem?>(null)
+
+    private fun askPermissions() {
+        val perms = buildList {
+            if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+            if (Build.VERSION.SDK_INT <= 28) add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        }
+        if (perms.isNotEmpty()) {
+            registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {}.launch(perms.toTypedArray())
+        }
+    }
+
+    private fun openSettings() {
+        if (stack.lastOrNull() != Screen.Settings) stack.add(Screen.Settings)
+    }
+
+    private fun navigateTab(s: Screen) {
+        stack.clear(); stack.add(s)
+    }
+
+    private val isPhone get() = resources.configuration.smallestScreenWidthDp < 600
+
+    private fun applyFullscreen(on: Boolean) {
+        fullscreen = on
+        // On phones, turn the picture sideways for a real full-screen view.
+        if (isPhone) {
+            val landscapeNow = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+            requestedOrientation = when {
+                on -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                landscapeNow && stack.lastOrNull() == Screen.Watch -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
+                else -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
+        }
+        val c = WindowInsetsControllerCompat(window, window.decorView)
+        if (on) {
+            c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            c.hide(WindowInsetsCompat.Type.systemBars())
+        } else c.show(WindowInsetsCompat.Type.systemBars())
+    }
+
+    @Composable
+    private fun AppRoot() {
+        var addTarget by remember { mutableStateOf<VideoItem?>(null) }
+        var downloadTarget by remember { mutableStateOf<VideoItem?>(null) }
+        val home = remember { HomeState() }
+        val playerState by PlayerConnection.state.collectAsState()
+        val controller by PlayerConnection.controller.collectAsState()
+
+        fun openVideo(item: VideoItem) {
+            PlayerConnection.play(listOf(item))
+            if (stack.lastOrNull() != Screen.Watch) stack.add(Screen.Watch)
+        }
+        fun playList(items: List<VideoItem>, index: Int, audioOnly: Boolean) {
+            PlayerConnection.play(items, index, audioOnly)
+            if (stack.lastOrNull() != Screen.Watch) stack.add(Screen.Watch)
+        }
+
+        pendingOpen?.let { item ->
+            if (controller != null) { pendingOpen = null; openVideo(item) }
+        }
+
+        val actions = remember {
+            VideoActions(
+                onPlayAudio = { PlayerConnection.play(listOf(it), 0, audioOnly = true); if (stack.lastOrNull() != Screen.Watch) stack.add(Screen.Watch) },
+                onQueue = { PlayerConnection.enqueue(it) },
+                onAddToPlaylist = { addTarget = it },
+                onDownload = { downloadTarget = it },
+                onOpenChannel = { url -> stack.add(Screen.Channel(url)) },
+                onSaveToGallery = { item ->
+                    val ctx = this@MainActivity
+                    android.widget.Toast.makeText(ctx, com.wetube.app.data.t("جارٍ الحفظ في الاستوديو…", "Saving to gallery…"), android.widget.Toast.LENGTH_SHORT).show()
+                    lifecycleScope.launch {
+                        val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            runCatching { com.wetube.app.download.DownloadQueue.saveToGallery(ctx, item) }
+                        }
+                        android.widget.Toast.makeText(ctx,
+                            if (r.isSuccess) com.wetube.app.data.t("تم الحفظ في الاستوديو ✓", "Saved to gallery ✓")
+                            else com.wetube.app.data.t("تعذّر الحفظ: ", "Could not save: ") + r.exceptionOrNull()?.message,
+                            android.widget.Toast.LENGTH_LONG).show()
+                    }
+                },
+            )
+        }
+
+        BackHandler(enabled = fullscreen || stack.size > 1) {
+            if (fullscreen) applyFullscreen(false) else stack.removeAt(stack.lastIndex)
+        }
+        // Leaving the player always leaves full screen too.
+        androidx.compose.runtime.LaunchedEffect(stack.lastOrNull()) {
+            if (stack.lastOrNull() != Screen.Watch) {
+                if (fullscreen) applyFullscreen(false)
+                requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
+        }
+        val landscapeNow = isPhone && LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        androidx.compose.runtime.LaunchedEffect(landscapeNow, stack.lastOrNull(), fullscreen) {
+            val c = WindowInsetsControllerCompat(window, window.decorView)
+            if (fullscreen || (landscapeNow && stack.lastOrNull() == Screen.Watch)) {
+                c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                c.hide(WindowInsetsCompat.Type.systemBars())
+            } else c.show(WindowInsetsCompat.Type.systemBars())
+        }
+
+        val screen = stack.last()
+        val tab = stack.first()
+
+        if (inPip) {
+            PlayerSurface(true, {}, Modifier.fillMaxSize(), pip = true)
+            return
+        }
+        val immersive = fullscreen || (landscapeNow && screen == Screen.Watch)
+        BoxWithConstraints(Modifier.fillMaxSize().then(if (immersive) Modifier else Modifier.safeDrawingPadding())) {
+            val wide = maxWidth >= 600.dp
+            // A phone turned sideways while watching also goes full screen.
+            val landscapePhone = isPhone && LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+            if ((fullscreen || landscapePhone) && screen == Screen.Watch) {
+                WatchScreen(actions, ::openVideo, true) { applyFullscreen(false) }
+                return@BoxWithConstraints
+            }
+            Row(Modifier.fillMaxSize()) {
+                if (wide) {
+                    NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                        Spacer(Modifier.height(8.dp))
+                        androidx.compose.foundation.Image(
+                            androidx.compose.ui.res.painterResource(com.wetube.app.R.drawable.logo_round), "WeTube",
+                            Modifier.size(52.dp),
+                        )
+                        Text("WeTube", fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp)
+                        Spacer(Modifier.height(16.dp))
+                        TabItems(tab, screen, playerState.hasItems, rail = true)
+                    }
+                }
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        androidx.compose.animation.AnimatedContent(
+                            targetState = screen,
+                            transitionSpec = {
+                                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(260)) +
+                                    androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(260)) { it / 20 }) togetherWith
+                                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160))
+                            },
+                            label = "screens",
+                        ) { target ->
+                        when (target) {
+                            Screen.Home -> HomeScreen(home, actions, ::openVideo, { stack.add(Screen.PlaylistDetail(it)) }, ::playList, ::openSettings)
+                            Screen.Downloads -> DownloadsScreen(actions, ::playList, ::openSettings)
+                            Screen.Playlists -> PlaylistsScreen(::openSettings) { stack.add(Screen.PlaylistDetail(it)) }
+                            is Screen.PlaylistDetail -> PlaylistDetailScreen(target.id, actions, { stack.removeAt(stack.lastIndex) }, ::playList)
+                            Screen.Watch -> WatchScreen(actions, ::openVideo, false) { applyFullscreen(true) }
+                            Screen.Settings -> SettingsScreen { if (stack.size > 1) stack.removeAt(stack.lastIndex) else navigateTab(Screen.Home) }
+                            is Screen.Channel -> ChannelScreen(target.url, actions, { stack.removeAt(stack.lastIndex) }, ::openVideo, ::playList)
+                        }
+                        }
+                    }
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = screen != Screen.Watch && playerState.hasItems,
+                        enter = androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn(),
+                        exit = androidx.compose.animation.slideOutVertically { it } + androidx.compose.animation.fadeOut(),
+                    ) { MiniPlayer { stack.add(Screen.Watch) } }
+                    if (!wide) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)
+                                .shadow(10.dp, RoundedCornerShape(30.dp))
+                                .clip(RoundedCornerShape(30.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f))
+                                .padding(vertical = 6.dp, horizontal = 6.dp),
+                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly,
+                        ) {
+                            TabItems(tab, screen, playerState.hasItems, rail = false)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Automatic update check when the app opens.
+        val update by com.wetube.app.data.Updater.available.collectAsState()
+        var updateDismissed by remember { mutableStateOf(false) }
+        val updScope = androidx.compose.runtime.rememberCoroutineScope()
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            if (com.wetube.app.data.Settings.autoUpdate.value) com.wetube.app.data.Updater.check(this@MainActivity, manual = false)
+        }
+        val u = update
+        if (u != null && !updateDismissed && com.wetube.app.data.Settings.autoUpdate.value) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { updateDismissed = true },
+                title = { Text(t("نسخة جديدة متاحة: ${u.version}", "New version available: ${u.version}")) },
+                text = { Text(u.notes.ifBlank { t("تحسينات وإصلاحات.", "Improvements and fixes.") }.take(600)) },
+                confirmButton = { androidx.compose.material3.TextButton(onClick = {
+                    updateDismissed = true
+                    updScope.launch { runCatching { com.wetube.app.data.Updater.downloadAndInstall(this@MainActivity, u) } }
+                }) { Text(t("تحديث الآن", "Update now")) } },
+                dismissButton = { androidx.compose.material3.TextButton(onClick = { updateDismissed = true }) { Text(t("لاحقًا", "Later")) } },
+            )
+        }
+
+        addTarget?.let { AddToPlaylistDialog(it) { addTarget = null } }
+        downloadTarget?.let { DownloadDialog(it) { downloadTarget = null } }
+    }
+
+    @Composable
+    private fun TabItems(tab: Screen, screen: Screen, hasPlayer: Boolean, rail: Boolean) {
+        val entries = listOf(
+            Triple(Screen.Home, t("الرئيسية", "Home"), Icons.Default.Home),
+            Triple(Screen.Playlists, t("قوائمي", "Playlists"), Icons.AutoMirrored.Filled.QueueMusic),
+            Triple(Screen.Downloads, t("التحميلات", "Downloads"), Icons.Default.DownloadForOffline),
+        )
+        val items = if (hasPlayer) entries + Triple(Screen.Watch, t("المشغّل", "Player"), Icons.Default.PlayCircle) else entries
+        items.forEach { (s, label, icon) ->
+            val selected = if (s == Screen.Watch) screen == Screen.Watch else screen != Screen.Watch && tab == s
+            val onClick = {
+                if (s == Screen.Watch) { if (screen != Screen.Watch) stack.add(Screen.Watch) } else navigateTab(s)
+            }
+            if (rail) NavigationRailItem(selected, onClick, { Icon(icon, null) }, label = { Text(label) })
+            else {
+                // Can't call RowScope extension here; use a simple helper instead.
+                BottomItem(selected, onClick, icon, label)
+            }
+        }
+    }
+
+    @Composable
+    private fun BottomItem(selected: Boolean, onClick: () -> Unit, icon: androidx.compose.ui.graphics.vector.ImageVector, label: String) {
+        val bg by androidx.compose.animation.animateColorAsState(
+            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else androidx.compose.ui.graphics.Color.Transparent, label = "tabbg")
+        val w by androidx.compose.animation.core.animateDpAsState(if (selected) 64.dp else 48.dp, label = "tabw")
+        Box(
+            Modifier.width(w).height(44.dp).clip(RoundedCornerShape(22.dp)).background(bg).clickable(onClick = onClick)
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, null, Modifier.size(26.dp), tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+
+    /** Opening screen with the full logo; fades out after a moment. */
+    @Composable
+    private fun SplashOverlay(show: Boolean) {
+        var visible by remember { mutableStateOf(show) }
+        val logoScale = remember { androidx.compose.animation.core.Animatable(0.55f) }
+        val logoAlpha = remember { androidx.compose.animation.core.Animatable(0f) }
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            launch { logoAlpha.animateTo(1f, androidx.compose.animation.core.tween(450)) }
+            logoScale.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 260f))
+            kotlinx.coroutines.delay(650); visible = false
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = visible,
+            enter = androidx.compose.animation.EnterTransition.None,
+            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(500)) +
+                androidx.compose.animation.scaleOut(targetScale = 1.08f),
+        ) {
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF013A3E)).clickable { visible = false },
+                contentAlignment = Alignment.Center) {
+                androidx.compose.foundation.Image(
+                    androidx.compose.ui.res.painterResource(com.wetube.app.R.drawable.logo_full), "WeTube",
+                    Modifier.size(320.dp).graphicsLayer {
+                        scaleX = logoScale.value; scaleY = logoScale.value; alpha = logoAlpha.value
+                    },
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun MiniPlayer(onOpen: () -> Unit) {
+        val s by PlayerConnection.state.collectAsState()
+        val c by PlayerConnection.controller.collectAsState()
+        val cur = s.current ?: return
+        val art = rememberArtColors(cur.thumbnail, MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.primary)
+        var progress by remember { mutableStateOf(0f) }
+        androidx.compose.runtime.LaunchedEffect(c, s.mediaId) {
+            while (true) {
+                val p = c
+                if (p != null) {
+                    val d = p.duration
+                    progress = if (d > 0) (p.currentPosition.toFloat() / d).coerceIn(0f, 1f) else 0f
+                }
+                kotlinx.coroutines.delay(500)
+            }
+        }
+        // Swipe down (or tap ✕) to close the mini player and stop playback.
+        val close = { c?.let { it.stop(); it.clearMediaItems() }; Unit }
+        var dragY by remember(s.mediaId) { mutableStateOf(0f) }
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        Column(
+            Modifier.fillMaxWidth()
+                .graphicsLayer { translationY = dragY; alpha = (1f - dragY / with(density) { 120.dp.toPx() }).coerceIn(0f, 1f) }
+                .draggable(
+                    orientation = androidx.compose.foundation.gestures.Orientation.Vertical,
+                    state = androidx.compose.foundation.gestures.rememberDraggableState { d -> dragY = (dragY + d).coerceAtLeast(0f) },
+                    onDragStopped = { if (dragY > with(density) { 60.dp.toPx() }) close() else dragY = 0f },
+                )
+                .padding(horizontal = 12.dp, vertical = 4.dp)
+                .shadow(8.dp, RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(18.dp))
+                .background(androidx.compose.ui.graphics.Brush.horizontalGradient(
+                    listOf(art.deep.copy(alpha = 0.95f), MaterialTheme.colorScheme.surfaceContainerHighest)))
+                .clickable(onClick = onOpen),
+        ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Thumb(cur.thumbnail, -1, Modifier.width(88.dp), cur.localIsAudio)
+            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                Text(cur.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+                Text(if (s.audioOnly) t("🎧 صوت فقط", "🎧 Audio only") else cur.uploader, maxLines = 1, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            IconButton(onClick = { c?.let { if (it.isPlaying) it.pause() else it.play() } }) {
+                Icon(if (s.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, t("تشغيل/إيقاف", "Play/Pause"), Modifier.size(30.dp))
+            }
+            IconButton(onClick = { c?.seekToNextMediaItem() }, enabled = s.index < s.count - 1) { Icon(Icons.Default.SkipNext, t("التالي", "Next")) }
+            IconButton(onClick = close) { Icon(Icons.Default.Close, t("إغلاق", "Close")) }
+        }
+        Box(Modifier.fillMaxWidth().height(3.dp).background(art.accent.copy(alpha = 0.2f))) {
+            Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(art.accent))
+        }
+        }
+    }
+}

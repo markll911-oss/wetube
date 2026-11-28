@@ -1,0 +1,123 @@
+package com.wetube.app.player
+
+import com.wetube.app.data.t
+import android.content.ComponentName
+import android.content.Context
+import androidx.core.content.ContextCompat
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionToken
+import com.wetube.app.data.VideoItem
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+/** The app's handle on the player that lives in [PlaybackService]. */
+object PlayerConnection {
+    private val _controller = MutableStateFlow<MediaController?>(null)
+    val controller: StateFlow<MediaController?> = _controller
+
+    private val _state = MutableStateFlow(PlayerUiState())
+    val state: StateFlow<PlayerUiState> = _state
+
+    private var connecting = false
+
+    fun connect(context: Context) {
+        if (_controller.value != null || connecting) return
+        connecting = true
+        val app = context.applicationContext
+        val token = SessionToken(app, ComponentName(app, PlaybackService::class.java))
+        val future = MediaController.Builder(app, token).buildAsync()
+        future.addListener({
+            connecting = false
+            val c = runCatching { future.get() }.getOrNull() ?: return@addListener
+            c.addListener(object : Player.Listener {
+                override fun onEvents(player: Player, events: Player.Events) = refresh(player)
+            })
+            _controller.value = c
+            refresh(c)
+        }, ContextCompat.getMainExecutor(app))
+    }
+
+    private fun refresh(p: Player) {
+        val item = p.currentMediaItem
+        _state.value = PlayerUiState(
+            current = item?.toVideoItem(),
+            mediaId = item?.mediaId,
+            isPlaying = p.isPlaying,
+            playWhenReady = p.playWhenReady,
+            buffering = p.playbackState == Player.STATE_BUFFERING,
+            hasItems = p.mediaItemCount > 0,
+            audioOnly = item?.mediaId?.let {
+                MediaIds.isAudioOnly(it) || (it.startsWith(MediaIds.LOCAL) && item.toVideoItem()?.localIsAudio == true)
+            } ?: false,
+            error = p.playerError?.let { e -> e.cause?.message ?: e.message ?: t("خطأ في التشغيل", "Playback error") },
+            index = p.currentMediaItemIndex,
+            count = p.mediaItemCount,
+            repeatMode = p.repeatMode,
+            shuffle = p.shuffleModeEnabled,
+        )
+    }
+
+    fun play(items: List<VideoItem>, start: Int = 0, audioOnly: Boolean = false) {
+        val c = _controller.value ?: return
+        if (items.isEmpty()) return
+        c.setMediaItems(items.map { it.toMediaItem(audioOnly) }, start.coerceIn(0, items.lastIndex), C.TIME_UNSET)
+        c.prepare()
+        c.play()
+    }
+
+    fun enqueue(item: VideoItem, audioOnly: Boolean = false) {
+        val c = _controller.value ?: return
+        c.addMediaItem(item.toMediaItem(audioOnly))
+        if (c.mediaItemCount == 1) { c.prepare(); c.play() }
+    }
+
+    fun playNext(item: VideoItem, audioOnly: Boolean = false) {
+        val c = _controller.value ?: return
+        if (c.mediaItemCount == 0) return enqueue(item, audioOnly)
+        c.addMediaItem(c.currentMediaItemIndex + 1, item.toMediaItem(audioOnly))
+    }
+
+    /** Switches the current item between video and audio-only, keeping the position. */
+    fun setAudioOnly(audioOnly: Boolean) {
+        val c = _controller.value ?: return
+        val cur = c.currentMediaItem ?: return
+        if (!MediaIds.isYouTube(cur.mediaId)) return
+        val v = cur.toVideoItem() ?: return
+        val idx = c.currentMediaItemIndex
+        val pos = c.currentPosition
+        c.replaceMediaItem(idx, v.toMediaItem(audioOnly))
+        c.seekTo(idx, pos)
+        c.prepare()
+        c.play()
+    }
+
+    /** Stop downloading video frames while the app is not visible (audio keeps playing). */
+    fun setVideoEnabled(enabled: Boolean) {
+        val c = _controller.value ?: return
+        c.trackSelectionParameters = c.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_VIDEO, !enabled).build()
+    }
+
+    fun queue(): List<MediaItem> {
+        val c = _controller.value ?: return emptyList()
+        return (0 until c.mediaItemCount).map { c.getMediaItemAt(it) }
+    }
+}
+
+data class PlayerUiState(
+    val current: VideoItem? = null,
+    val mediaId: String? = null,
+    val isPlaying: Boolean = false,
+    val playWhenReady: Boolean = false,
+    val buffering: Boolean = false,
+    val hasItems: Boolean = false,
+    val audioOnly: Boolean = false,
+    val error: String? = null,
+    val index: Int = 0,
+    val count: Int = 0,
+    val repeatMode: Int = Player.REPEAT_MODE_OFF,
+    val shuffle: Boolean = false,
+)

@@ -1,0 +1,482 @@
+package com.wetube.app.download
+
+import com.wetube.app.data.t
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import androidx.core.content.ContextCompat
+import com.wetube.app.data.DownloadKind
+import com.wetube.app.data.DownloadedFile
+import com.wetube.app.data.LibraryStore
+import com.wetube.app.data.Streams
+import com.wetube.app.data.VideoItem
+import com.wetube.app.data.YouTubeRepo
+import com.wetube.app.net.Http
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import okhttp3.Request
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.util.UUID
+
+enum class JobState { QUEUED, RUNNING, PAUSED, DONE, FAILED, CANCELLED }
+
+data class DownloadJob(
+    val id: String,
+    val item: VideoItem,
+    val kind: DownloadKind,
+    /** Wanted video height for VIDEO downloads (0 = best available). */
+    val height: Int = 0,
+    val state: JobState = JobState.QUEUED,
+    val progress: Float = 0f,
+    val stage: String = t("في الانتظار", "Waiting"),
+    val error: String? = null,
+)
+
+/** A simple sequential download queue; the work runs inside [DownloadService]. */
+object DownloadQueue {
+    private val _jobs = MutableStateFlow<List<DownloadJob>>(emptyList())
+    val jobs: StateFlow<List<DownloadJob>> = _jobs
+
+    @Volatile private var cancelId: String? = null
+    @Volatile private var pauseId: String? = null
+
+    fun enqueue(context: Context, item: VideoItem, kind: DownloadKind, height: Int = 0) {
+        val job = DownloadJob(UUID.randomUUID().toString(), item, kind, height)
+        synchronized(this) { _jobs.value = _jobs.value + job; save() }
+        ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java))
+    }
+
+    fun cancel(id: String) {
+        val j = _jobs.value.find { it.id == id } ?: return
+        if (j.state == JobState.RUNNING) cancelId = id
+        else if (j.state == JobState.QUEUED || j.state == JobState.PAUSED) {
+            update(id) { it.copy(state = JobState.CANCELLED, stage = t("أُلغي", "Cancelled")) }
+            appContext?.let { workDir(it, id).deleteRecursively() }
+        }
+    }
+
+    /** Stops a download but keeps what was already fetched, so [resume] continues from there. */
+    fun pause(id: String) {
+        val j = _jobs.value.find { it.id == id } ?: return
+        if (j.state == JobState.RUNNING) pauseId = id
+        else if (j.state == JobState.QUEUED) update(id) { it.copy(state = JobState.PAUSED, stage = t("متوقف مؤقتًا", "Paused")) }
+    }
+
+    fun resume(context: Context, id: String) {
+        val j = _jobs.value.find { it.id == id } ?: return
+        if (j.state != JobState.PAUSED) return
+        update(id) { it.copy(state = JobState.QUEUED, stage = t("في الانتظار", "Waiting")) }
+        ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java))
+    }
+
+    fun clearFinished() = synchronized(this) {
+        _jobs.value = _jobs.value.filter { it.state == JobState.QUEUED || it.state == JobState.RUNNING || it.state == JobState.PAUSED }
+        save()
+    }
+
+    fun retry(context: Context, id: String) {
+        val j = _jobs.value.find { it.id == id } ?: return
+        update(id) { it.copy(state = JobState.QUEUED, progress = 0f, error = null, stage = t("في الانتظار", "Waiting")) }
+        ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java))
+    }
+
+    internal fun nextQueued(): DownloadJob? = _jobs.value.firstOrNull { it.state == JobState.QUEUED }
+
+    internal fun update(id: String, f: (DownloadJob) -> DownloadJob) = synchronized(this) {
+        val before = _jobs.value.find { it.id == id }
+        _jobs.value = _jobs.value.map { if (it.id == id) f(it) else it }
+        val after = _jobs.value.find { it.id == id }
+        val now = System.currentTimeMillis()
+        if (before?.state != after?.state || before?.item?.title != after?.item?.title || now - lastSave > 3000) save()
+    }
+
+    // ---- Survive the app being closed or the phone restarting ----
+    @Volatile private var lastSave = 0L
+    private var queueFile: File? = null
+
+    private fun workDir(context: Context, id: String) = File(context.filesDir, "downloads-work/dl-$id")
+
+    private fun save() {
+        val f = queueFile ?: return
+        lastSave = System.currentTimeMillis()
+        val arr = org.json.JSONArray()
+        _jobs.value.filter { it.state == JobState.QUEUED || it.state == JobState.RUNNING || it.state == JobState.PAUSED || it.state == JobState.FAILED }
+            .forEach { j ->
+                arr.put(org.json.JSONObject().put("id", j.id).put("item", j.item.toJson()).put("kind", j.kind.name)
+                    .put("height", j.height).put("state", j.state.name).put("progress", j.progress.toDouble())
+                    .put("error", j.error ?: ""))
+            }
+        runCatching { f.writeText(arr.toString()) }
+    }
+
+    /** Loads unfinished downloads saved before the app was closed. Call from Application.onCreate. */
+    fun restore(context: Context) {
+        appContext = context.applicationContext
+        val f = File(context.filesDir, "downloads-queue.json"); queueFile = f
+        if (!f.exists()) return
+        val list = runCatching {
+            val arr = org.json.JSONArray(f.readText())
+            (0 until arr.length()).map { i ->
+                val o = arr.getJSONObject(i)
+                val st = runCatching { JobState.valueOf(o.getString("state")) }.getOrDefault(JobState.PAUSED)
+                // A download that was running when the app was closed waits for the user to press ▶ (or resumes on open).
+                val state = if (st == JobState.RUNNING) JobState.QUEUED else st
+                DownloadJob(
+                    id = o.getString("id"), item = VideoItem.fromJson(o.getJSONObject("item")),
+                    kind = DownloadKind.valueOf(o.getString("kind")), height = o.optInt("height"),
+                    state = state, progress = o.optDouble("progress", 0.0).toFloat(),
+                    stage = when (state) {
+                        JobState.PAUSED -> t("متوقف مؤقتًا، اضغط ▶ للمتابعة", "Paused, tap ▶ to continue")
+                        JobState.FAILED -> t("فشل التحميل", "Download failed")
+                        else -> t("في الانتظار", "Waiting")
+                    },
+                    error = o.optString("error").ifBlank { null },
+                )
+            }
+        }.getOrDefault(emptyList())
+        synchronized(this) { _jobs.value = list + _jobs.value }
+    }
+
+    /** Starts the download service if saved downloads are waiting (call when the app opens). */
+    fun resumePending(context: Context) {
+        if (_jobs.value.any { it.state == JobState.QUEUED })
+            runCatching { ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java)) }
+    }
+
+    private fun isCancelled(id: String) = cancelId == id || pauseId == id
+
+    /** Runs one job to completion (blocking). */
+    internal fun run(context: Context, job: DownloadJob) {
+        appContext = context.applicationContext
+        watchNetwork(context.applicationContext)
+        val id = job.id
+        cancelId = null
+        pauseId = null
+        var paused = false
+        val work = workDir(context, id).apply { mkdirs() }
+        try {
+            update(id) { it.copy(state = JobState.RUNNING, stage = t("جارٍ جلب معلومات الفيديو", "Fetching video info"), progress = 0f) }
+            val info = YouTubeRepo.streamInfoBlocking(job.item.url, forceRefresh = true)
+            val title = info.name ?: job.item.title
+            update(id) { it.copy(item = it.item.copy(title = title, thumbnail = it.item.thumbnail ?: YouTubeRepo.bestThumb(info.thumbnails))) }
+            // Stream links are tied to the network they were made on: after a Wi-Fi change, get fresh ones for the same quality.
+            val fresh = { itag: Int -> { refreshUrl(job.item.url, itag) } }
+            val base = safeName(title)
+            val progress = { p: Float, stage: String -> update(id) { it.copy(progress = p, stage = stage) } }
+
+            val result: Pair<File, String> = when (job.kind) {
+                DownloadKind.AUDIO -> {
+                    val a = Streams.bestAudio(info) ?: throw IOException(t("لا يوجد صوت", "No audio"))
+                    val ext = if (a.format?.suffix == "webm") "webm" else "m4a"
+                    val f = File(work, "$base.$ext")
+                    fetch(a.content, f, contentLength(a.itagItem?.contentLength, a.content), id, fresh(a.itag)) { progress(it, t("تحميل الصوت", "Downloading audio")) }
+                    f to (if (ext == "webm") "audio/webm" else "audio/mp4")
+                }
+                DownloadKind.MP3 -> {
+                    val a = Streams.bestAudio(info) ?: throw IOException(t("لا يوجد صوت", "No audio"))
+                    val src = File(work, "audio.${a.format?.suffix ?: "m4a"}")
+                    fetch(a.content, src, contentLength(a.itagItem?.contentLength, a.content), id, fresh(a.itag)) { progress(it * 0.4f, t("تحميل الصوت", "Downloading audio")) }
+                    val mp3 = File(work, "$base.mp3")
+                    MediaTools.toMp3(src, mp3, com.wetube.app.data.Settings.mp3Kbps.value, isCancelled = { isCancelled(id) }) { progress(0.4f + it * 0.6f, t("تحويل إلى MP3", "Converting to MP3")) }
+                    src.delete()
+                    mp3 to "audio/mpeg"
+                }
+                DownloadKind.VIDEO -> {
+                    val videos = Streams.avcVideoOnly(info, 2160)
+                    val audio = Streams.bestM4aAudio(info)
+                    val muxed = Streams.muxed(info)
+                    val wanted = job.height
+                    val vOnly = videos.firstOrNull { wanted == 0 || it.height <= wanted }
+                    val mux = muxed.firstOrNull { wanted == 0 || it.height <= wanted } ?: muxed.lastOrNull()
+                    val out = File(work, "$base.mp4")
+                    if (vOnly != null && audio != null && (mux == null || vOnly.height > mux.height)) {
+                        val vf = File(work, "v.mp4"); val af = File(work, "a.m4a")
+                        val vLen = contentLength(vOnly.itagItem?.contentLength, vOnly.content)
+                        val aLen = contentLength(audio.itagItem?.contentLength, audio.content)
+                        val total = (vLen + aLen).coerceAtLeast(1).toFloat()
+                        val vShare = if (vLen > 0 && aLen > 0) vLen / total * 0.9f else 0.75f
+                        fetch(vOnly.content, vf, vLen, id, fresh(vOnly.itag)) { progress(it * vShare, t("تحميل الفيديو ${vOnly.height}p", "Downloading video ${vOnly.height}p")) }
+                        fetch(audio.content, af, aLen, id, fresh(audio.itag)) { progress(vShare + it * (0.9f - vShare), t("تحميل الصوت", "Downloading audio")) }
+                        progress(0.92f, t("دمج الصوت والصورة", "Merging audio and video"))
+                        MediaTools.mux(vf, af, out)
+                        vf.delete(); af.delete()
+                    } else if (mux != null) {
+                        fetch(mux.content, out, contentLength(mux.itagItem?.contentLength, mux.content), id, fresh(mux.itag)) {
+                            progress(it, t("تحميل الفيديو ${mux.height}p", "Downloading video ${mux.height}p"))
+                        }
+                    } else throw IOException(t("لا توجد جودة فيديو متاحة للتحميل", "No downloadable video quality available"))
+                    out to "video/mp4"
+                }
+            }
+
+            progress(0.98f, t("حفظ الملف", "Saving file"))
+            val (file, mime) = result
+            val uri = publish(context, file, mime)
+            LibraryStore.addDownload(
+                DownloadedFile(
+                    id = id, title = title, uploader = info.uploaderName ?: "",
+                    thumbnail = YouTubeRepo.bestThumb(info.thumbnails), sourceUrl = job.item.url,
+                    uri = uri.toString(), displayName = file.name, kind = job.kind,
+                    sizeBytes = file.length(), createdAt = System.currentTimeMillis(), durationSec = info.duration,
+                )
+            )
+            update(id) { it.copy(state = JobState.DONE, progress = 1f, stage = t("تم الحفظ في ", "Saved to ") + com.wetube.app.data.Settings.describe(com.wetube.app.data.Settings.saveTree.value)) }
+        } catch (e: InterruptedException) {
+            if (pauseId == id) { paused = true; update(id) { it.copy(state = JobState.PAUSED, stage = t("متوقف مؤقتًا، اضغط ▶ للمتابعة", "Paused, tap ▶ to continue")) } }
+            else update(id) { it.copy(state = JobState.CANCELLED, stage = t("أُلغي", "Cancelled")) }
+        } catch (e: Throwable) {
+            if (pauseId == id) { paused = true; update(id) { it.copy(state = JobState.PAUSED, stage = t("متوقف مؤقتًا، اضغط ▶ للمتابعة", "Paused, tap ▶ to continue")) } }
+            else if (isCancelled(id)) update(id) { it.copy(state = JobState.CANCELLED, stage = t("أُلغي", "Cancelled")) }
+            else update(id) { it.copy(state = JobState.FAILED, stage = t("فشل التحميل", "Download failed"), error = e.message ?: e.toString()) }
+        } finally {
+            if (!paused) work.deleteRecursively()
+            cancelId = null
+            pauseId = null
+        }
+    }
+
+    private fun contentLength(known: Long?, url: String): Long {
+        if (known != null && known > 0) return known
+        return Uri.parse(url).getQueryParameter("clen")?.toLongOrNull() ?: -1L
+    }
+
+    private const val CHUNK = 4L * 1024 * 1024
+
+    /** Finds the same quality (itag) in freshly fetched stream info. */
+    private fun refreshUrl(videoUrl: String, itag: Int): String? = runCatching {
+        val info = YouTubeRepo.streamInfoBlocking(videoUrl, forceRefresh = true)
+        info.videoOnlyStreams.orEmpty().firstOrNull { it.itag == itag }?.content
+            ?: info.videoStreams.orEmpty().firstOrNull { it.itag == itag }?.content
+            ?: info.audioStreams.orEmpty().firstOrNull { it.itag == itag }?.content
+    }.getOrNull()
+
+    /** The request in flight, so a network change can break it at once instead of waiting for a timeout. */
+    @Volatile private var currentCall: okhttp3.Call? = null
+    @Volatile private var networkWatch: android.net.ConnectivityManager.NetworkCallback? = null
+
+    /** Call once: when the device switches network, drop dead connections and restart the current chunk. */
+    fun watchNetwork(context: Context) {
+        if (networkWatch != null) return
+        val cm = context.getSystemService(android.net.ConnectivityManager::class.java) ?: return
+        val cb = object : android.net.ConnectivityManager.NetworkCallback() {
+            private var last: android.net.Network? = null
+            override fun onAvailable(network: android.net.Network) {
+                if (last != null && last != network) breakConnections()
+                last = network
+            }
+            override fun onLost(network: android.net.Network) { breakConnections() }
+        }
+        runCatching { cm.registerDefaultNetworkCallback(cb); networkWatch = cb }
+    }
+
+    private fun breakConnections() {
+        currentCall?.cancel()
+        runCatching { Http.media.connectionPool.evictAll() }
+    }
+
+    /** Waits (up to ~10 minutes) until there is a working internet connection again. */
+    private fun waitForNetwork(context: Context, jobId: String, onWait: () -> Unit) {
+        val cm = context.getSystemService(android.net.ConnectivityManager::class.java) ?: return
+        var waited = 0
+        while (waited < 600) {
+            if (isCancelled(jobId)) throw InterruptedException()
+            val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+            if (caps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+                caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return
+            if (waited == 0) onWait()
+            Thread.sleep(1000); waited++
+        }
+    }
+
+    @Volatile private var appContext: Context? = null
+
+    /**
+     * Downloads in 4 MB ranges (YouTube throttles single long requests). Each chunk is retried;
+     * after a network change the download waits for the connection, gets a fresh link for the
+     * same quality and continues from where it stopped.
+     */
+    private fun fetch(firstUrl: String, dest: File, length: Long, jobId: String, refresh: () -> String?, onProgress: (Float) -> Unit) {
+        var url = firstUrl
+        // Continue a paused download from the bytes already on disk.
+        val already = if (dest.exists()) dest.length().let { if (length > 0) minOf(it, length) else it } else 0L
+        if (dest.exists() && dest.length() != already) java.io.RandomAccessFile(dest, "rw").use { it.setLength(already) }
+        FileOutputStream(dest, already > 0).use { out ->
+            var pos = already
+            val buffer = ByteArray(64 * 1024)
+            while (length < 0 || pos < length) {
+                if (isCancelled(jobId)) throw InterruptedException()
+                val end = if (length > 0) minOf(pos + CHUNK, length) - 1 else pos + CHUNK - 1
+                var attempt = 0
+                var got: Long
+                while (true) {
+                    try {
+                        got = 0
+                        val req = Request.Builder().url(url).header("Range", "bytes=$pos-$end").build()
+                        val call = Http.media.newCall(req)
+                        currentCall = call
+                        call.execute().use { resp ->
+                            if (resp.code == 416 && length < 0) return@use
+                            if (!resp.isSuccessful) throw HttpCodeException(resp.code)
+                            resp.body.byteStream().use { input ->
+                                while (true) {
+                                    if (isCancelled(jobId)) throw InterruptedException()
+                                    val n = input.read(buffer)
+                                    if (n < 0) break
+                                    out.write(buffer, 0, n)
+                                    got += n
+                                    if (length > 0) onProgress(((pos + got).toFloat() / length).coerceIn(0f, 1f))
+                                }
+                            }
+                        }
+                        break
+                    } catch (e: IOException) {
+                        if (isCancelled(jobId)) throw InterruptedException()
+                        // Roll back the partial chunk and try again.
+                        out.channel.truncate(pos); out.channel.position(pos)
+                        if (++attempt >= 12) throw if (e is HttpCodeException) IOException("HTTP ${e.code}") else e
+                        runCatching { Http.media.connectionPool.evictAll() }
+                        appContext?.let { ctx ->
+                            waitForNetwork(ctx, jobId) { update(jobId) { it.copy(stage = t("بانتظار الإنترنت…", "Waiting for internet…")) } }
+                        }
+                        // Expired or network-bound link: fetch a fresh one for the same quality.
+                        if (e is HttpCodeException || attempt % 3 == 0) refresh()?.let { url = it }
+                        Thread.sleep(minOf(1000L * attempt, 5000L))
+                    } finally {
+                        currentCall = null
+                    }
+                }
+                pos += got
+                if (length < 0 && got < CHUNK) break
+                if (got == 0L) throw IOException(t("انقطع التحميل", "Download interrupted"))
+            }
+        }
+        onProgress(1f)
+    }
+
+    private class HttpCodeException(val code: Int) : IOException("HTTP $code")
+
+    private fun safeName(title: String): String =
+        title.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), " ").replace(Regex("\\s+"), " ").trim().take(120).ifBlank { "video" }
+
+    /** Saves into the shared Download/WeTube folder (visible in the Chromebook Files app). */
+    private fun publish(context: Context, file: File, mime: String): Uri {
+        val tree = com.wetube.app.data.Settings.saveTree.value
+        if (tree != null) {
+            // A folder the user picked in Settings (SD card, USB drive, any folder).
+            return saveInTree(context, tree, file.name, mime) { o -> file.inputStream().use { it.copyTo(o, 256 * 1024) } }
+        }
+        // Default: inside the app (not shown in the Gallery).
+        return saveInApp(context, file.name) { o -> file.inputStream().use { it.copyTo(o, 256 * 1024) } }
+    }
+
+    private fun appDir(context: Context): File =
+        File(context.getExternalFilesDir(null) ?: context.filesDir, "WeTube").apply { mkdirs() }
+
+    private fun saveInApp(context: Context, name: String, write: (java.io.OutputStream) -> Unit): Uri {
+        val dir = appDir(context)
+        var target = File(dir, name)
+        var i = 1
+        val base = target.nameWithoutExtension; val ext = target.extension
+        while (target.exists()) target = File(dir, "$base ($i).$ext").also { i++ }
+        FileOutputStream(target).use(write)
+        return Uri.fromFile(target)
+    }
+
+    private fun saveInTree(context: Context, tree: Uri, name: String, mime: String, write: (java.io.OutputStream) -> Unit): Uri {
+        val resolver = context.contentResolver
+        val parent = android.provider.DocumentsContract.buildDocumentUriUsingTree(
+            tree, android.provider.DocumentsContract.getTreeDocumentId(tree)
+        )
+        val uri = android.provider.DocumentsContract.createDocument(resolver, parent, mime, name)
+            ?: throw IOException(t("تعذّر إنشاء الملف في المجلد المختار", "Could not create the file in the chosen folder"))
+        resolver.openOutputStream(uri)!!.use(write)
+        return uri
+    }
+
+    private fun mimeOf(d: DownloadedFile) = when (d.kind) {
+        DownloadKind.VIDEO -> "video/mp4"
+        DownloadKind.MP3 -> "audio/mpeg"
+        DownloadKind.AUDIO -> if (d.displayName.endsWith(".webm")) "audio/webm" else "audio/mp4"
+    }
+
+    private val _moveStatus = MutableStateFlow<String?>(null)
+    /** Progress text while files are being moved to a new folder. */
+    val moveStatus: StateFlow<String?> = _moveStatus
+
+    /** Moves every saved file to [tree] (or back inside the app when null). Blocking. */
+    fun relocateAll(context: Context, tree: Uri?) {
+        val all = LibraryStore.downloads.value
+        var moved = 0; var failed = 0
+        all.forEachIndexed { i, d ->
+            _moveStatus.value = t("جارٍ نقل الملفات ${i + 1} من ${all.size}…", "Moving files ${i + 1} of ${all.size}…")
+            val old = Uri.parse(d.uri)
+            val result = runCatching {
+                val write: (java.io.OutputStream) -> Unit = { o ->
+                    context.contentResolver.openInputStream(old)!!.use { it.copyTo(o, 256 * 1024) }
+                }
+                val newUri = if (tree != null) saveInTree(context, tree, d.displayName, mimeOf(d), write)
+                    else saveInApp(context, d.displayName, write)
+                LibraryStore.addDownload(d.copy(uri = newUri.toString()))
+                deleteUri(context, old)
+            }
+            if (result.isSuccess) moved++ else failed++
+        }
+        _moveStatus.value = if (all.isEmpty()) null else
+            t("تم نقل $moved ملف", "Moved $moved files") + (if (failed > 0) t(" (تعذّر نقل $failed)", " ($failed failed)") else "")
+    }
+
+    private fun deleteUri(context: Context, uri: Uri) {
+        runCatching {
+            when {
+                uri.scheme == "file" -> File(uri.path!!).delete()
+                android.provider.DocumentsContract.isDocumentUri(context, uri) ->
+                    android.provider.DocumentsContract.deleteDocument(context.contentResolver, uri)
+                else -> context.contentResolver.delete(uri, null, null)
+            }
+        }
+    }
+
+    /** Copies a saved file into the phone's Gallery (videos) or music library (audio). Blocking. */
+    fun saveToGallery(context: Context, item: VideoItem) {
+        val src = Uri.parse(item.localUri ?: throw IOException("not local"))
+        val d = LibraryStore.downloads.value.firstOrNull { it.uri == item.localUri }
+        val isAudio = item.localIsAudio
+        val name = d?.displayName ?: (safeName(item.title) + if (isAudio) ".mp3" else ".mp4")
+        val mime = d?.let { mimeOf(it) } ?: if (isAudio) "audio/mpeg" else "video/mp4"
+        val dir = if (isAudio) Environment.DIRECTORY_MUSIC else Environment.DIRECTORY_MOVIES
+        if (Build.VERSION.SDK_INT >= 29) {
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "$dir/WeTube")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val collection = if (isAudio) MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                else MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            val resolver = context.contentResolver
+            val uri = resolver.insert(collection, values) ?: throw IOException("insert failed")
+            try {
+                resolver.openOutputStream(uri)!!.use { o -> resolver.openInputStream(src)!!.use { it.copyTo(o, 256 * 1024) } }
+            } catch (e: Exception) { resolver.delete(uri, null, null); throw e }
+            values.clear(); values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+        } else {
+            val folder = File(Environment.getExternalStoragePublicDirectory(dir), "WeTube").apply { mkdirs() }
+            var target = File(folder, name); var i = 1
+            while (target.exists()) target = File(folder, "${File(name).nameWithoutExtension} ($i).${File(name).extension}").also { i++ }
+            FileOutputStream(target).use { o -> context.contentResolver.openInputStream(src)!!.use { it.copyTo(o, 256 * 1024) } }
+            android.media.MediaScannerConnection.scanFile(context, arrayOf(target.absolutePath), arrayOf(mime), null)
+        }
+    }
+
+    fun deleteFile(context: Context, d: DownloadedFile) {
+        deleteUri(context, Uri.parse(d.uri))
+        LibraryStore.removeDownload(d.id)
+    }
+}
