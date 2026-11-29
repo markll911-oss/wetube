@@ -1,6 +1,6 @@
 {
-  "version": "2.7",
-  "versionCode": 18,
+  "version": "2.8",
+  "versionCode": 19,
   "apk": "https://raw.githubusercontent.com/markll911-oss/wetube/main/releases/WeTube.apk",
-  "notes": "إصلاح التحويل إلى MP3: أسرع، ويعرض النسبة والوقت الباقي."
+  "notes": "زر الحذف انتقل إلى قائمة ⋮ في الملفات المحفوظة."
 }

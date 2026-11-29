@@ -1,5 +1,6 @@
 package com.wetube.app.ui
 
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Share
@@ -67,7 +68,11 @@ class VideoActions(
     val onDownload: (VideoItem) -> Unit,
     val onOpenChannel: (String) -> Unit = {},
     val onSaveToGallery: (VideoItem) -> Unit = {},
-)
+    /** Set only where items can be deleted (saved files); shows "Delete" in the ⋮ menu. */
+    val onDelete: ((VideoItem) -> Unit)? = null,
+) {
+    fun withDelete(f: (VideoItem) -> Unit) = VideoActions(onPlayAudio, onQueue, onAddToPlaylist, onDownload, onOpenChannel, onSaveToGallery, f)
+}
 
 @Composable
 fun Thumb(url: String?, duration: Long, modifier: Modifier = Modifier, audio: Boolean = false, progressKey: String? = null) {
@@ -160,6 +165,11 @@ fun MoreMenu(item: VideoItem, actions: VideoActions) {
             if (item.isLocal) DropdownMenuItem(text = { Text(t("حفظ في الاستوديو", "Save to gallery")) },
                 leadingIcon = { Icon(Icons.Default.PhotoLibrary, null) },
                 onClick = { open = false; actions.onSaveToGallery(item) })
+            actions.onDelete?.let { del ->
+                DropdownMenuItem(text = { Text(t("حذف", "Delete"), color = MaterialTheme.colorScheme.error) },
+                    leadingIcon = { Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                    onClick = { open = false; del(item) })
+            }
             item.uploaderUrl?.let { u ->
                 DropdownMenuItem(text = { Text(t("فتح القناة", "Open channel")) }, leadingIcon = { Icon(Icons.Default.AccountCircle, null) },
                     onClick = { open = false; actions.onOpenChannel(u) })

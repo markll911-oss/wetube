@@ -145,13 +145,12 @@ fun DownloadsScreen(actions: VideoActions, onPlayList: (List<VideoItem>, Int, Bo
         }
         if (items.isEmpty()) item { EmptyHint(t("لا توجد ملفات محفوظة بعد. اضغط «تحميل» على أي فيديو.", "No saved files yet. Tap \"Download\" on any video.")) }
         itemsIndexed(shown, key = { _, f -> "f" + f.id }) { i, f ->
-            VideoRow(items[i], { onPlayList(items, i, false) }, actions, trailing = {
+            var confirm by remember { mutableStateOf(false) }
+            VideoRow(items[i], { onPlayList(items, i, false) }, actions.withDelete { confirm = true }, trailing = {
                 Column(horizontalAlignment = Alignment.End) {
                     Text(when (f.kind) { DownloadKind.MP3 -> "MP3"; DownloadKind.AUDIO -> "M4A"; else -> "MP4" }, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
                     Text(formatSize(f.sizeBytes), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                var confirm by remember { mutableStateOf(false) }
-                IconButton(onClick = { confirm = true }) { Icon(Icons.Default.Delete, t("حذف", "Delete")) }
                 if (confirm) AlertDialog(
                     onDismissRequest = { confirm = false },
                     title = { Text(t("حذف الملف؟", "Delete file?")) }, text = { Text(f.title) },
