@@ -80,11 +80,13 @@ object MediaTools {
      * Decodes any audio file Android can read (M4A/AAC, WebM/Opus...) and encodes it to MP3
      * with the bundled LAME encoder. [onProgress] gets 0..1.
      */
-    fun toMp3(input: File, out: File, bitrateKbps: Int = 192, isCancelled: () -> Boolean = { false }, onProgress: (Float) -> Unit) {
+    fun toMp3(input: File, out: File, bitrateKbps: Int = 192, knownDurationUs: Long = 0L, isCancelled: () -> Boolean = { false }, onProgress: (Float) -> Unit) {
         val ex = MediaExtractor().apply { setDataSource(input.absolutePath) }
         val track = selectTrack(ex, "audio/") ?: run { ex.release(); throw IOException(t("لا يوجد صوت في الملف", "No audio in the file")) }
         val format = ex.getTrackFormat(track)
-        val durationUs = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else 0L
+        // YouTube's DASH audio files often carry no duration, so fall back to the video's length.
+        val fileDurationUs = if (format.containsKey(MediaFormat.KEY_DURATION)) format.getLong(MediaFormat.KEY_DURATION) else 0L
+        val durationUs = if (fileDurationUs > 0) fileDurationUs else knownDurationUs
         val codec = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
         codec.configure(format, null, null, 0)
         codec.start()
@@ -102,7 +104,7 @@ object MediaTools {
             if (encoder != null) return
             val ch = channels.coerceIn(1, 2)
             val src = AudioFormat(sampleRate.toFloat(), 16, ch, true, false)
-            encoder = LameEncoder(src, bitrateKbps, LameEncoder.CHANNEL_MODE_AUTO, LameEncoder.QUALITY_MIDDLE, false).also {
+            encoder = LameEncoder(src, bitrateKbps, LameEncoder.CHANNEL_MODE_AUTO, LameEncoder.QUALITY_LOW, false).also {
                 pcmChunk = it.getPCMBufferSize()
                 mp3Buf = ByteArray(it.getMP3BufferSize())
             }

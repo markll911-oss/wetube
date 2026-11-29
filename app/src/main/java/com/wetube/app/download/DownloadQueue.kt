@@ -183,7 +183,25 @@ object DownloadQueue {
                     val src = File(work, "audio.${a.format?.suffix ?: "m4a"}")
                     fetch(a.content, src, contentLength(a.itagItem?.contentLength, a.content), id, fresh(a.itag)) { progress(it * 0.4f, t("تحميل الصوت", "Downloading audio")) }
                     val mp3 = File(work, "$base.mp3")
-                    MediaTools.toMp3(src, mp3, com.wetube.app.data.Settings.mp3Kbps.value, isCancelled = { isCancelled(id) }) { progress(0.4f + it * 0.6f, t("تحويل إلى MP3", "Converting to MP3")) }
+                    val started = System.currentTimeMillis()
+                    var lastShown = 0L
+                    MediaTools.toMp3(src, mp3, com.wetube.app.data.Settings.mp3Kbps.value,
+                        knownDurationUs = (info.duration.coerceAtLeast(0L)) * 1_000_000L,
+                        isCancelled = { isCancelled(id) }) { p ->
+                        val now = System.currentTimeMillis()
+                        if (now - lastShown > 700 || p >= 1f) {
+                            lastShown = now
+                            val pct = (p * 100).toInt()
+                            val elapsed = (now - started) / 1000
+                            val left = if (p > 0.02f) ((elapsed / p) - elapsed).toLong() else -1L
+                            val eta = when {
+                                left < 0 -> ""
+                                left >= 60 -> t(" · باقي ~${left / 60} د", " · ~${left / 60} min left")
+                                else -> t(" · باقي أقل من دقيقة", " · under a minute left")
+                            }
+                            progress(0.4f + p * 0.6f, t("تحويل إلى MP3: $pct%", "Converting to MP3: $pct%") + eta)
+                        }
+                    }
                     src.delete()
                     mp3 to "audio/mpeg"
                 }
