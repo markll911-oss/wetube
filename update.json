@@ -1,6 +1,6 @@
 {
-  "version": "2.9",
-  "versionCode": 20,
+  "version": "3.0",
+  "versionCode": 21,
   "apk": "https://raw.githubusercontent.com/markll911-oss/wetube/main/releases/WeTube.apk",
-  "notes": "تخطي الرعايات والمقدمات (SponsorBlock)، تحميل الترجمة SRT، واختصارات كيبورد للكروم بوك."
+  "notes": "اختيار جودة الفيديو أثناء التشغيل (زر الجودة في المشغّل وفي قائمة ⋮)."
 }

@@ -1,5 +1,6 @@
 package com.wetube.app.ui
 
+import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -99,6 +100,26 @@ fun PlayerSurface(fullscreen: Boolean, onToggleFullscreen: () -> Unit, modifier:
                     isFocusableInTouchMode = true
                     // Keyboard: space = play/pause, arrows = seek, handled by PlayerView when focused.
                     requestFocus()
+                    // A "quality" button in the player's own control bar (also in full screen).
+                    findViewById<android.view.ViewGroup>(androidx.media3.ui.R.id.exo_basic_controls)?.let { bar ->
+                        val dp = ctx.resources.displayMetrics.density
+                        val btn = android.widget.TextView(ctx).apply {
+                            text = "HD"
+                            setTextColor(android.graphics.Color.WHITE)
+                            textSize = 13f
+                            setTypeface(typeface, android.graphics.Typeface.BOLD)
+                            gravity = android.view.Gravity.CENTER
+                            minWidth = (48 * dp).toInt()
+                            setPadding((8 * dp).toInt(), 0, (8 * dp).toInt(), 0)
+                            contentDescription = com.wetube.app.data.t("الجودة", "Quality")
+                            val ripple = android.util.TypedValue()
+                            ctx.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, ripple, true)
+                            setBackgroundResource(ripple.resourceId)
+                            setOnClickListener { v -> player?.let { com.wetube.app.player.Quality.showMenu(v, it) } }
+                        }
+                        bar.addView(btn, 0, android.view.ViewGroup.LayoutParams((48 * dp).toInt().coerceAtLeast(android.view.ViewGroup.LayoutParams.WRAP_CONTENT), android.view.ViewGroup.LayoutParams.MATCH_PARENT))
+                        tag = btn
+                    }
                 }
             },
             update = { view ->
@@ -107,6 +128,12 @@ fun PlayerSurface(fullscreen: Boolean, onToggleFullscreen: () -> Unit, modifier:
                 view.useController = !pip
                 view.setFullscreenButtonState(fullscreen)
                 view.setFullscreenButtonClickListener { onToggleFullscreen() }
+                (view.tag as? android.widget.TextView)?.let { b ->
+                    val p = controller
+                    val h = p?.let { com.wetube.app.player.Quality.current(it) ?: com.wetube.app.player.Quality.playingHeight(it) } ?: 0
+                    b.text = if (h > 0) "${h}p" else "HD"
+                    b.visibility = if (state.audioOnly) android.view.View.GONE else android.view.View.VISIBLE
+                }
             },
             modifier = Modifier.fillMaxSize(),
         )
@@ -272,6 +299,15 @@ private fun WatchMoreMenu(item: VideoItem, audioOnly: Boolean, actions: VideoAct
                     leadingIcon = { Icon(Icons.Default.Headphones, null) },
                     onClick = { PlayerConnection.setAudioOnly(!audioOnly); open = false },
                 )
+                if (!audioOnly && !item.isLocal && controller != null) {
+                    val qLabel = remember(state) { com.wetube.app.player.Quality.label(controller) }
+                    val anchorView = androidx.compose.ui.platform.LocalView.current
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(t("الجودة: ", "Quality: ") + qLabel) },
+                        leadingIcon = { Icon(Icons.Default.HighQuality, null) },
+                        onClick = { open = false; com.wetube.app.player.Quality.showMenu(anchorView, controller) },
+                    )
+                }
                 androidx.compose.material3.DropdownMenuItem(
                     text = { Text(t("السرعة: ", "Speed: ") + fmtSpeed(speed)) },
                     leadingIcon = { Icon(Icons.Default.Speed, null) },
