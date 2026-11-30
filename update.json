@@ -1,6 +1,6 @@
 {
-  "version": "2.8",
-  "versionCode": 19,
+  "version": "2.9",
+  "versionCode": 20,
   "apk": "https://raw.githubusercontent.com/markll911-oss/wetube/main/releases/WeTube.apk",
-  "notes": "زر الحذف انتقل إلى قائمة ⋮ في الملفات المحفوظة."
+  "notes": "تخطي الرعايات والمقدمات (SponsorBlock)، تحميل الترجمة SRT، واختصارات كيبورد للكروم بوك."
 }

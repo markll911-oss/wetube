@@ -60,6 +60,15 @@ object Settings {
         _autoUpdate.value = on
     }
 
+    private const val KEY_SPONSOR = "sponsorblock"
+    private val _sponsorBlock = MutableStateFlow(true)
+    /** Skip sponsor/intro/outro segments marked by the SponsorBlock community. */
+    val sponsorBlock: StateFlow<Boolean> = _sponsorBlock
+    fun setSponsorBlock(context: Context, on: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_SPONSOR, on).apply()
+        _sponsorBlock.value = on
+    }
+
     private val _mp3Kbps = MutableStateFlow(192)
     val mp3Kbps: StateFlow<Int> = _mp3Kbps
 
@@ -74,6 +83,7 @@ object Settings {
         isEnglish = p.getBoolean(KEY_LANG, false)
         _accent.value = p.getInt(KEY_ACCENT, 0)
         _autoUpdate.value = p.getBoolean(KEY_AUTO_UPDATE, true)
+        _sponsorBlock.value = p.getBoolean(KEY_SPONSOR, true)
     }
 
     fun setSaveTree(context: Context, uri: Uri?) {

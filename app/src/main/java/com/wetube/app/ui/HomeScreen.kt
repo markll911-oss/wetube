@@ -190,6 +190,9 @@ fun HomeScreen(state: HomeState, actions: VideoActions, onOpen: (VideoItem) -> U
             GearButton(onSettings)
         }
         LaunchedEffect(searchOpen) { if (searchOpen) runCatching { searchFocus.requestFocus() } }
+        androidx.compose.runtime.DisposableEffect(Unit) { onDispose { KeyShortcuts.typing = false } }
+        val searchAsk by KeyShortcuts.focusSearch.collectAsState()
+        LaunchedEffect(searchAsk) { if (searchAsk > 0) { searchOpen = true; kotlinx.coroutines.delay(150); runCatching { searchFocus.requestFocus() } } }
         androidx.compose.animation.AnimatedVisibility(showSearch) {
         Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
             Column(Modifier.widthIn(max = 760.dp).fillMaxWidth()) {
@@ -207,7 +210,7 @@ fun HomeScreen(state: HomeState, actions: VideoActions, onOpen: (VideoItem) -> U
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { search(state.query) }),
                     modifier = Modifier.weight(1f).focusRequester(searchFocus)
-                        .onFocusChanged { fieldFocused = it.isFocused }
+                        .onFocusChanged { fieldFocused = it.isFocused; KeyShortcuts.typing = it.isFocused }
                         .onPreviewKeyEvent {
                             // Physical keyboard: Enter searches, Esc closes suggestions.
                             if (it.type == KeyEventType.KeyUp && (it.key == Key.Enter || it.key == Key.NumPadEnter)) {

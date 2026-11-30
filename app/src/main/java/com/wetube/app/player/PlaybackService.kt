@@ -87,6 +87,38 @@ class PlaybackService : MediaSessionService() {
             }
         })
 
+        // SponsorBlock: load the marked segments for each video and jump over them while playing.
+        var sbSegments: List<SponsorBlock.Segment> = emptyList()
+        var sbFor: String? = null
+        val sbSkipped = mutableSetOf<Long>()
+        val sbHandler = android.os.Handler(mainLooper)
+        sbHandler.post(object : Runnable {
+            override fun run() {
+                val item = player.currentMediaItem
+                val id = item?.mediaId
+                if (id != null && MediaIds.isYouTube(id) && com.wetube.app.data.Settings.sponsorBlock.value) {
+                    if (sbFor != id) {
+                        sbFor = id; sbSegments = emptyList(); sbSkipped.clear()
+                        val vid = SponsorBlock.videoId(MediaIds.youTubeUrl(id))
+                        if (vid != null) WetubeMediaSourceFactory.executor.execute {
+                            val segs = SponsorBlock.segments(vid)
+                            sbHandler.post { if (sbFor == id) sbSegments = segs }
+                        }
+                    }
+                    if (player.isPlaying && sbSegments.isNotEmpty()) {
+                        val pos = player.currentPosition
+                        sbSegments.firstOrNull { pos >= it.startMs && pos < it.endMs - 500 && it.startMs !in sbSkipped }?.let { seg ->
+                            sbSkipped.add(seg.startMs)
+                            val dur = player.duration
+                            if (dur > 0 && seg.endMs >= dur - 1000) player.seekToNextMediaItem() else player.seekTo(seg.endMs)
+                            android.widget.Toast.makeText(this@PlaybackService, SponsorBlock.label(seg.category), android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+                sbHandler.postDelayed(this, 400)
+            }
+        })
+
         // Save the position every few seconds while playing.
         val handler = android.os.Handler(mainLooper)
         handler.post(object : Runnable {

@@ -146,6 +146,13 @@ class MainActivity : ComponentActivity() {
         if (stack.lastOrNull() == Screen.Settings) outState.putString("tab", "settings")
     }
 
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (!inPip && KeyShortcuts.handle(event,
+                toggleFullscreen = { if (stack.lastOrNull() == Screen.Watch) applyFullscreen(!fullscreen) },
+                openSearch = { if (stack.lastOrNull() != Screen.Home) navigateTab(Screen.Home); KeyShortcuts.focusSearch.value++ })) return true
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleIntent(intent)
