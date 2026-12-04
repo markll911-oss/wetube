@@ -9,7 +9,7 @@ object Episodes {
         RegexOption.IGNORE_CASE,
     )
     private val generic = setOf(
-        "مسلسل", "المسلسل", "دبلجة", "دبلجه", "مدبلجة", "عربية", "عربيه", "بالعربية", "dubbed", "dub", "series", "season", "الموسم", "باكستاني", "الباكستاني", "التركي", "الهندي", "الكوري", "للعرب", "مترجمه", "مدبلجه", "بجودة", "عالية", "تركي", "هندي", "كوري", "مترجم", "مترجمة", "مدبلج", "مدبلجة", "عربي", "العربية", "بالعربي", "باللغة",
+        "مسلسل", "المسلسل", "مسلسلات", "للعربي", "بالعربي", "باكستانية", "تركية", "هندية", "كورية", "مترجمه", "مترجمة", "اردو", "urdu", "pakistani", "turkish", "indian", "مسلسلات", "drama", "dramas", "من", "مع", "دبلجة", "دبلجه", "مدبلجة", "عربية", "عربيه", "بالعربية", "dubbed", "dub", "series", "season", "الموسم", "باكستاني", "الباكستاني", "التركي", "الهندي", "الكوري", "للعرب", "مترجمه", "مدبلجه", "بجودة", "عالية", "تركي", "هندي", "كوري", "مترجم", "مترجمة", "مدبلج", "مدبلجة", "عربي", "العربية", "بالعربي", "باللغة",
         "كامل", "كاملة", "الحلقة", "الحلقه", "حلقة", "full", "episode", "ep", "hd", "official", "drama", "subtitles", "sub",
         "eng", "english", "arabic", "new", "promo", "teaser", "-", "|", "the",
     )
@@ -20,18 +20,28 @@ object Episodes {
         .replace(Regex("[\\[\\](){}|،,:.!؟?\"'«»#\\-_/]"), " ")
         .split(Regex("\\s+")).filter { it.length > 1 && it !in generic && it.none { c -> c.isDigit() } }
 
-    /** The series name: the part of the title around the episode marker, without the generic words. */
+    /**
+     * The series name, as words: the words just before the episode marker ("مسلسل باكستاني غير الحلقة 6 مترجم" → [غير]).
+     * Text after the marker is usually tags ("مترجم للعربي مسلسلات باكستانية"), so it is ignored. When the marker sits
+     * in its own part ("خيانة الزوج | دبلجة عربية | الحلقة 1"), the first other part is used.
+     */
     fun seriesKey(title: String): List<String> {
-        val seg = title.split('|', '｜').firstOrNull { marker.containsMatchIn(it) } ?: title
-        val k = words(marker.replace(seg, " ")).distinct()
-        // Titles like "Name | Dubbed | الحلقة 1 | 7" keep the episode marker in its own part: use the whole title then.
-        return k.ifEmpty { words(marker.replace(title, " ")).distinct() }
+        val parts = title.split('|', '｜', '-', '–').map { it.trim() }.filter { it.isNotEmpty() }
+        val seg = parts.firstOrNull { marker.containsMatchIn(it) } ?: title
+        val m = marker.find(seg)
+        if (m != null) {
+            val before = words(seg.substring(0, m.range.first)).distinct()
+            if (before.isNotEmpty()) return before
+        }
+        parts.firstOrNull { !marker.containsMatchIn(it) && words(it).isNotEmpty() }?.let { return words(it).distinct() }
+        return if (m != null) words(seg.substring(m.range.last + 1)).distinct() else words(title).distinct()
     }
 
+    /** Same series only when one name is fully contained in the other ("غير" ≠ "ذلك الزيدي"). */
     private fun similar(a: List<String>, b: List<String>): Boolean {
         if (a.isEmpty() || b.isEmpty()) return false
-        val common = a.count { it in b }
-        return common >= maxOf(1, kotlin.math.ceil(minOf(a.size, b.size) * 0.6).toInt())
+        val (small, big) = if (a.size <= b.size) a to b else b to a
+        return small.all { it in big } && big.size - small.size <= 2
     }
 
     /** Searches for the series and returns its episodes sorted 1, 2, 3… (empty if this is not an episode). */
@@ -40,7 +50,7 @@ object Episodes {
         val key = seriesKey(current.title)
         if (key.isEmpty()) return emptyList()
         val arabic = Regex("[\\u0600-\\u06FF]").containsMatchIn(current.title)
-        val query = key.joinToString(" ") + if (arabic) " الحلقة" else " episode"
+        val query = (if (arabic) "مسلسل " else "") + key.joinToString(" ") + if (arabic) " الحلقة" else " episode"
         val found = LinkedHashMap<Int, VideoItem>()
         found[n] = current
         var page = runCatching { YouTubeRepo.search(query) }.getOrNull() ?: return emptyList()
@@ -60,7 +70,7 @@ object Episodes {
             runCatching {
                 val cp = YouTubeRepo.channel(ch)
                 var vids = cp.videos; var nx = cp.next
-                repeat(rounds) {
+                repeat(rounds * 2) {
                     for (v in vids) {
                         val en = number(v.title) ?: continue
                         if (en !in found && similar(key, seriesKey(v.title))) found[en] = v
