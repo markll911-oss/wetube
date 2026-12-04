@@ -80,7 +80,7 @@ fun DownloadsScreen(actions: VideoActions, onPlayList: (List<VideoItem>, Int, Bo
     var addAll by remember { mutableStateOf(false) }
     // A file put into a playlist lives there, not here; removing it from the playlist brings it back.
     val playlists by LibraryStore.playlists.collectAsState()
-    val inLists = remember(playlists) { playlists.flatMap { p -> p.items.mapNotNull { it.localUri } }.toSet() }
+    val inLists = remember(playlists) { playlists.filterNot { it.keep }.flatMap { p -> p.items.mapNotNull { it.localUri } }.toSet() }
     val moved = files.count { it.uri in inLists }
     val shown = files.filter { it.uri !in inLists }.filter {
         when (filter) { 1 -> it.kind != DownloadKind.VIDEO; 2 -> it.kind == DownloadKind.VIDEO; else -> true }

@@ -54,8 +54,10 @@ data class Channel(val url: String, val name: String, val avatar: String?) {
     }
 }
 
-data class Playlist(val id: String, val name: String, val items: List<VideoItem>) {
-    fun toJson(): JSONObject = JSONObject().put("id", id).put("name", name)
+data class Playlist(val id: String, val name: String, val items: List<VideoItem>,
+                    /** Series downloads: files stay listed in Downloads too. */
+                    val keep: Boolean = false) {
+    fun toJson(): JSONObject = JSONObject().put("id", id).put("name", name).put("keep", keep)
         .put("items", org.json.JSONArray().apply { items.forEach { put(it.toJson()) } })
 
     companion object {
@@ -64,7 +66,7 @@ data class Playlist(val id: String, val name: String, val items: List<VideoItem>
             val items = if (arr == null) emptyList() else (0 until arr.length()).map {
                 VideoItem.fromJson(arr.getJSONObject(it))
             }
-            return Playlist(o.getString("id"), o.getString("name"), items)
+            return Playlist(o.getString("id"), o.getString("name"), items, o.optBoolean("keep"))
         }
     }
 }

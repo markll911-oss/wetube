@@ -19,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -77,6 +78,7 @@ fun SeriesScreen(seed: VideoItem, actions: VideoActions, onBack: () -> Unit,
                  onPlayList: (List<VideoItem>, Int, Boolean) -> Unit) {
     var eps by remember(seed.url) { mutableStateOf<List<Pair<Int, VideoItem>>?>(null) }
     var searching by remember(seed.url) { mutableStateOf(true) }
+    var askDownload by remember { mutableStateOf(false) }
     LaunchedEffect(seed.url) {
         searching = true
         val all = runCatching { Episodes.find(seed, rounds = 8) { partial -> eps = partial } }.getOrDefault(emptyList())
@@ -103,6 +105,10 @@ fun SeriesScreen(seed: VideoItem, actions: VideoActions, onBack: () -> Unit,
                     Button(onClick = { onPlayList(videos, 0, false) }) { Icon(Icons.Default.PlayArrow, null); Text(t(" تشغيل من الحلقة الأولى", " Play from episode 1")) }
                     OutlinedButton(onClick = { onPlayList(videos, 0, true) }) { Icon(Icons.Default.Headphones, null); Text(t(" صوت فقط", " Audio only")) }
                 }
+                if (videos.size >= 2 && !searching) OutlinedButton(onClick = { askDownload = true }, modifier = Modifier.padding(horizontal = 8.dp)) {
+                    Icon(Icons.Default.Download, null); Text(t(" تحميل المسلسل كامل (${videos.size} حلقة)", " Download whole series (${videos.size} episodes)"))
+                }
+                if (askDownload) DownloadSeriesDialog(Episodes.seriesName(seed.title), videos) { askDownload = false }
             }
         }
         if (list == null) {
@@ -123,4 +129,47 @@ fun SeriesScreen(seed: VideoItem, actions: VideoActions, onBack: () -> Unit,
             }
         }
     }
+}
+
+
+/** Downloads every episode in order and keeps them together in a playlist named after the series. */
+@Composable
+private fun DownloadSeriesDialog(name: String, episodes: List<VideoItem>, onDismiss: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val choices = listOf(
+        Triple(t("فيديو 720p", "Video 720p"), com.wetube.app.data.DownloadKind.VIDEO, 720),
+        Triple(t("فيديو 480p (أصغر حجم)", "Video 480p (smaller)"), com.wetube.app.data.DownloadKind.VIDEO, 480),
+        Triple(t("فيديو 360p (أقل حجم)", "Video 360p (smallest)"), com.wetube.app.data.DownloadKind.VIDEO, 360),
+        Triple(t("صوت فقط MP3", "Audio only MP3"), com.wetube.app.data.DownloadKind.MP3, 0),
+    )
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(t("تحميل المسلسل كامل", "Download whole series")) },
+        text = {
+            Column {
+                Text(t("$name · ${episodes.size} حلقة. تتحمل وحدة ورا الثانية بالترتيب، وتنحط في قائمة باسم المسلسل في «قوائمي»، وتبقى ظاهرة في التحميلات بعد.",
+                    "$name · ${episodes.size} episodes. They download one after another in order, go into a playlist named after the series, and stay in Downloads too."),
+                    fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                choices.forEach { (label, kind, h) ->
+                    Row(Modifier.fillMaxWidth().clickable {
+                        val lib = com.wetube.app.data.LibraryStore
+                        val have = lib.downloads.value.filter { d -> (kind == com.wetube.app.data.DownloadKind.VIDEO) == (d.kind == com.wetube.app.data.DownloadKind.VIDEO) }
+                            .associateBy { it.sourceUrl }
+                        val ordered = episodes.map { e -> have[e.url]?.toVideoItem() ?: e }
+                        val pl = lib.playlists.value.firstOrNull { it.keep && it.name == name }
+                            ?: lib.createPlaylist(name, ordered, keep = true)
+                        ordered.forEach { v -> if (v.isLocal) lib.addLocalToPlaylist(pl.id, v) }
+                        val todo = ordered.filter { !it.isLocal }
+                        todo.forEach { e -> com.wetube.app.download.DownloadQueue.enqueue(ctx, e, kind, h, pl.id) }
+                        android.widget.Toast.makeText(ctx, t("بدأ تحميل ${todo.size} حلقة ← «$name»", "Downloading ${todo.size} episodes → \"$name\""), android.widget.Toast.LENGTH_LONG).show()
+                        onDismiss()
+                    }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (kind == com.wetube.app.data.DownloadKind.MP3) Icons.Default.Headphones else Icons.Default.Download, null, tint = MaterialTheme.colorScheme.primary)
+                        Text("  $label", fontSize = 16.sp)
+                    }
+                }
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text(t("إلغاء", "Cancel")) } },
+    )
 }

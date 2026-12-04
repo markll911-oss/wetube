@@ -80,8 +80,8 @@ object LibraryStore {
         write(playlistsFile, list.map { it.toJson() })
     }
 
-    fun createPlaylist(name: String, initial: List<VideoItem> = emptyList()): Playlist {
-        val p = Playlist(UUID.randomUUID().toString(), name.trim().ifBlank { t("قائمة جديدة", "New playlist") }, initial)
+    fun createPlaylist(name: String, initial: List<VideoItem> = emptyList(), keep: Boolean = false): Playlist {
+        val p = Playlist(UUID.randomUUID().toString(), name.trim().ifBlank { t("قائمة جديدة", "New playlist") }, initial, keep)
         savePlaylists(_playlists.value + p)
         return p
     }
