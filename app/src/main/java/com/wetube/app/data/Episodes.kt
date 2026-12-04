@@ -1,5 +1,7 @@
 package com.wetube.app.data
 
+import kotlinx.coroutines.async
+
 /**
  * Finds the other episodes of a series ("الحلقة 14", "Episode 14", "Ep 14"…) and lists them in order.
  */
@@ -45,43 +47,74 @@ object Episodes {
     }
 
     /** Searches for the series and returns its episodes sorted 1, 2, 3… (empty if this is not an episode). */
-    suspend fun find(current: VideoItem, rounds: Int = 4): List<Pair<Int, VideoItem>> {
-        val n = number(current.title) ?: return emptyList()
+    suspend fun find(
+        current: VideoItem, rounds: Int = 4, fillGaps: Boolean = true,
+        onUpdate: ((List<Pair<Int, VideoItem>>) -> Unit)? = null,
+    ): List<Pair<Int, VideoItem>> = kotlinx.coroutines.coroutineScope {
+        val n = number(current.title) ?: return@coroutineScope emptyList()
         val key = seriesKey(current.title)
-        if (key.isEmpty()) return emptyList()
+        if (key.isEmpty()) return@coroutineScope emptyList()
         val arabic = Regex("[\\u0600-\\u06FF]").containsMatchIn(current.title)
-        val query = (if (arabic) "مسلسل " else "") + key.joinToString(" ") + if (arabic) " الحلقة" else " episode"
-        val found = LinkedHashMap<Int, VideoItem>()
+        val name = key.joinToString(" ")
+        val query = (if (arabic) "مسلسل " else "") + name + if (arabic) " الحلقة" else " episode"
+        val found = java.util.concurrent.ConcurrentHashMap<Int, VideoItem>()
         found[n] = current
-        var page = runCatching { YouTubeRepo.search(query) }.getOrNull() ?: return emptyList()
-        repeat(rounds) { round ->
-            for (v in page.items) {
-                val en = number(v.title) ?: continue
-                val sameChannel = current.uploader.isNotBlank() && v.uploader == current.uploader
-                if (!similar(key, seriesKey(v.title))) continue
+        // One entry per episode: same uploader first, then YouTube, then Dailymotion.
+        fun rank(v: VideoItem) = (if (current.uploader.isNotBlank() && v.uploader == current.uploader) 0 else 2) +
+            (if (Dailymotion.isDm(v.url)) 1 else 0)
+        fun consider(v: VideoItem, only: Int? = null) {
+            val en = number(v.title) ?: return
+            if (only != null && en != only) return
+            if (!similar(key, seriesKey(v.title))) return
+            synchronized(found) {
                 val prev = found[en]
-                if (prev == null || (sameChannel && prev.uploader != current.uploader)) found[en] = v
+                if (prev == null || (prev.url != current.url && rank(v) < rank(prev))) found[en] = v
             }
-            if (round == rounds - 1 || !page.hasMore) return@repeat
-            page = runCatching { YouTubeRepo.searchMore(page) }.getOrNull() ?: return@repeat
+        }
+        fun sorted() = found.entries.sortedBy { it.key }.map { it.key to it.value }
+        fun emit() { if (found.size >= 2) onUpdate?.invoke(sorted()) }
+
+        val first = runCatching { YouTubeRepo.search(query) }.getOrNull()
+        if (first != null) {
+            var page: SearchPage = first
+            for (round in 0 until rounds) {
+                page.items.forEach { consider(it) }
+                if (round == rounds - 1 || !page.hasMore) break
+                page = runCatching { YouTubeRepo.searchMore(page) }.getOrNull() ?: break
+            }
+            emit()
         }
         // The uploader's channel usually has every episode, so look there too.
         current.uploaderUrl?.takeIf { it.isNotBlank() }?.let { ch ->
             runCatching {
                 val cp = YouTubeRepo.channel(ch)
                 var vids = cp.videos; var nx = cp.next
-                repeat(rounds * 2) {
-                    for (v in vids) {
-                        val en = number(v.title) ?: continue
-                        if (en !in found && similar(key, seriesKey(v.title))) found[en] = v
-                    }
+                for (i in 0 until rounds * 2) {
+                    vids.forEach { consider(it) }
                     val tab = cp.tab; val p = nx
-                    if (tab == null || p == null) return@repeat
+                    if (tab == null || p == null) break
                     val more = YouTubeRepo.channelMore(tab, p); vids = more.first; nx = more.second
                 }
             }
+            emit()
         }
-        return if (found.size >= 2) found.entries.sortedBy { it.key }.map { it.key to it.value } else emptyList()
+        // Missing episodes: search each one by its number (YouTube and Dailymotion together).
+        if (fillGaps) {
+            val max = found.keys.maxOrNull() ?: n
+            val missing = (1..max).filter { !found.containsKey(it) }.take(60)
+            val sem = kotlinx.coroutines.sync.Semaphore(4)
+            missing.map { ep ->
+                this@coroutineScope.async(kotlinx.coroutines.Dispatchers.IO) {
+                    sem.acquire()
+                    try {
+                        val q = if (arabic) "$name الحلقة $ep" else "$name episode $ep"
+                        runCatching { YouTubeRepo.search(q) }.getOrNull()?.items?.forEach { consider(it, ep) }
+                        emit()
+                    } finally { sem.release() }
+                }
+            }.forEach { it.await() }
+        }
+        if (found.size >= 2) sorted() else emptyList()
     }
 
     /** A readable series name from an episode title ("مسلسل X الحلقة 5 مترجمة" → "مسلسل X"). */
@@ -96,7 +129,7 @@ object Episodes {
 
     class Group(val name: String, val seed: VideoItem, val count: Int, val thumbnail: String?)
 
-    /** Groups search results that are episodes of the same series (two or more episodes). */
+    /** Groups search results by series (every series with at least one episode in the results). */
     fun groups(items: List<VideoItem>): List<Group> {
         val buckets = ArrayList<Pair<List<String>, MutableList<VideoItem>>>()
         for (v in items) {
@@ -106,8 +139,7 @@ object Episodes {
             val b = buckets.firstOrNull { similar(it.first, k) }
             if (b != null) b.second.add(v) else buckets.add(k to mutableListOf(v))
         }
-        return buckets.filter { it.second.map { v -> number(v.title) }.distinct().size >= 2 }
-            .sortedByDescending { it.second.size }.take(3)
+        return buckets.sortedByDescending { it.second.map { v -> number(v.title) }.distinct().size }.take(30)
             .map { (_, vs) ->
                 val seed = vs.minBy { number(it.title) ?: 0 }
                 Group(seriesName(seed.title), seed, vs.size, seed.thumbnail ?: vs.firstNotNullOfOrNull { it.thumbnail })

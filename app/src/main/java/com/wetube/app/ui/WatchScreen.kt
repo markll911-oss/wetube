@@ -175,7 +175,7 @@ fun WatchScreen(actions: VideoActions, onOpen: (VideoItem) -> Unit, fullscreen: 
         if (c.isLocal || com.wetube.app.data.Episodes.number(c.title) == null) { episodes = emptyList(); return@LaunchedEffect }
         if (episodes.any { it.second.url == c.url }) return@LaunchedEffect
         episodes = emptyList()
-        episodes = com.wetube.app.data.Episodes.find(c)
+        episodes = com.wetube.app.data.Episodes.find(c) { partial -> episodes = partial }.ifEmpty { episodes }
     }
 
     LaunchedEffect(cur?.url) {

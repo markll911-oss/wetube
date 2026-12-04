@@ -78,7 +78,11 @@ fun DownloadsScreen(actions: VideoActions, onPlayList: (List<VideoItem>, Int, Bo
     val files by LibraryStore.downloads.collectAsState()
     var filter by remember { mutableStateOf(0) } // 0 all, 1 audio, 2 video
     var addAll by remember { mutableStateOf(false) }
-    val shown = files.filter {
+    // A file put into a playlist lives there, not here; removing it from the playlist brings it back.
+    val playlists by LibraryStore.playlists.collectAsState()
+    val inLists = remember(playlists) { playlists.flatMap { p -> p.items.mapNotNull { it.localUri } }.toSet() }
+    val moved = files.count { it.uri in inLists }
+    val shown = files.filter { it.uri !in inLists }.filter {
         when (filter) { 1 -> it.kind != DownloadKind.VIDEO; 2 -> it.kind == DownloadKind.VIDEO; else -> true }
     }
     val items = shown.map { it.toVideoItem() }
@@ -139,16 +143,19 @@ fun DownloadsScreen(actions: VideoActions, onPlayList: (List<VideoItem>, Int, Bo
             }
         }
         if (items.isNotEmpty()) item {
-            Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { onPlayList(items, 0, false) }) { Icon(Icons.Default.PlayArrow, null); Text(t(" تشغيل الكل", " Play all")) }
                 OutlinedButton(onClick = { onPlayList(items.shuffled(), 0, false) }) { Icon(Icons.Default.Shuffle, null); Text(t(" عشوائي", " Shuffle")) }
                 OutlinedButton(onClick = { addAll = true }) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.PlaylistAdd, null); Text(t(" إلى قائمة", " To playlist")) }
             }
             if (addAll) AddToPlaylistDialog(items) { addAll = false }
+            if (moved > 0) Text(t("$moved ملف نقلته إلى قوائمك، تلقاه في «قوائمي».", "$moved files moved to your playlists; find them in Playlists."),
+                fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp))
             Text(t("الملفات محفوظة في ", "Files are saved in ") + com.wetube.app.data.Settings.describe(com.wetube.app.data.Settings.saveTree.value) + t(" وتعمل بدون إنترنت. غيّر المكان من الإعدادات.", " and work offline. Change the location in Settings."), fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
         }
-        if (items.isEmpty()) item { EmptyHint(t("لا توجد ملفات محفوظة بعد. اضغط «تحميل» على أي فيديو.", "No saved files yet. Tap \"Download\" on any video."), icon = androidx.compose.material.icons.Icons.Default.DownloadForOffline) }
+        if (items.isEmpty()) item { EmptyHint(if (moved > 0) t("كل ملفاتك في قوائمك ($moved). افتح «قوائمي» عشان تشغلها.", "All your files are in your playlists ($moved). Open Playlists to play them.")
+            else t("لا توجد ملفات محفوظة بعد. اضغط «تحميل» على أي فيديو.", "No saved files yet. Tap \"Download\" on any video."), icon = androidx.compose.material.icons.Icons.Default.DownloadForOffline) }
         itemsIndexed(shown, key = { _, f -> "f" + f.id }) { i, f ->
             var confirm by remember { mutableStateOf(false) }
             VideoRow(items[i], { onPlayList(items, i, false) }, actions.withDelete { confirm = true }, trailing = {

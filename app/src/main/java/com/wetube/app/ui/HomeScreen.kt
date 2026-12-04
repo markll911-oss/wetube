@@ -130,6 +130,16 @@ fun HomeScreen(state: HomeState, actions: VideoActions, onOpen: (VideoItem) -> U
                 .onFailure { state.error = it.message ?: t("تعذّر البحث", "Search failed"); state.results = emptyList() }
             state.loading = false
             grid.scrollToItem(0)
+            // Searching for series: read two more pages so every series in the results gets its card.
+            var pg = state.page
+            if (pg != null && com.wetube.app.data.Episodes.groups(state.results).isNotEmpty()) repeat(2) {
+                val cur = pg ?: return@repeat
+                if (!cur.hasMore || state.shownQuery != text) return@repeat
+                val more = runCatching { YouTubeRepo.searchMore(cur) }.getOrNull() ?: return@repeat
+                if (state.shownQuery != text) return@repeat
+                state.page = more; pg = more
+                state.results = (state.results + more.items).distinctBy { v -> v.url }
+            }
         }
     }
 
@@ -267,8 +277,18 @@ fun HomeScreen(state: HomeState, actions: VideoActions, onOpen: (VideoItem) -> U
                             }
                         }
                         val series = com.wetube.app.data.Episodes.groups(list)
-                        items(series.size, key = { "series" + series[it].seed.url }, span = { GridItemSpan(maxLineSpan) }) { i ->
+                        if (series.size in 1..2) items(series.size, key = { "series" + series[it].seed.url }, span = { GridItemSpan(maxLineSpan) }) { i ->
                             SeriesCard(series[i]) { onOpenSeries(series[i].seed) }
+                        } else if (series.size > 2) item(span = { GridItemSpan(maxLineSpan) }) {
+                            Column {
+                                SectionTitle(t("مسلسلات في النتائج (${series.size})", "Series in results (${series.size})"))
+                                androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 8.dp),
+                                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                                    items(series.size, key = { "series" + series[it].seed.url }) { i ->
+                                        SeriesCard(series[i], Modifier.width(330.dp)) { onOpenSeries(series[i].seed) }
+                                    }
+                                }
+                            }
                         }
                     } else {
                         // The video that is playing now is already in the mini player, so it isn't listed again.

@@ -48,11 +48,11 @@ import com.wetube.app.data.t
 
 /** A card in search results that stands for a whole series. */
 @Composable
-fun SeriesCard(g: Episodes.Group, onClick: () -> Unit) {
+fun SeriesCard(g: Episodes.Group, modifier: Modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), onClick: () -> Unit) {
     Surface(
         onClick = onClick, shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+        modifier = modifier,
     ) {
         Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box {
@@ -76,10 +76,12 @@ fun SeriesCard(g: Episodes.Group, onClick: () -> Unit) {
 fun SeriesScreen(seed: VideoItem, actions: VideoActions, onBack: () -> Unit,
                  onPlayList: (List<VideoItem>, Int, Boolean) -> Unit) {
     var eps by remember(seed.url) { mutableStateOf<List<Pair<Int, VideoItem>>?>(null) }
+    var searching by remember(seed.url) { mutableStateOf(true) }
     LaunchedEffect(seed.url) {
-        eps = runCatching { Episodes.find(seed, rounds = 8) }.getOrDefault(emptyList()).ifEmpty {
-            listOfNotNull(Episodes.number(seed.title)?.let { it to seed })
-        }
+        searching = true
+        val all = runCatching { Episodes.find(seed, rounds = 8) { partial -> eps = partial } }.getOrDefault(emptyList())
+        eps = all.ifEmpty { eps?.takeIf { it.isNotEmpty() } ?: listOfNotNull(Episodes.number(seed.title)?.let { it to seed }) }
+        searching = false
     }
     val list = eps
     val videos = list?.map { it.second } ?: emptyList()
@@ -88,8 +90,15 @@ fun SeriesScreen(seed: VideoItem, actions: VideoActions, onBack: () -> Unit,
             Column(Modifier.padding(8.dp)) {
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, t("رجوع", "Back")) }
                 Text(Episodes.seriesName(seed.title), fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp))
-                if (list != null) Text(t("${list.size} حلقة", "${list.size} episodes"), fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+                if (list != null) {
+                    val last = list.maxOfOrNull { it.first } ?: 0
+                    val gaps = (1..last).count { n -> list.none { it.first == n } }
+                    Text(t("${list.size} حلقة", "${list.size} episodes") +
+                        (if (searching) t(" · جاري البحث عن الحلقات الناقصة في يوتيوب وDailymotion…", " · finding missing episodes on YouTube and Dailymotion…")
+                         else if (gaps > 0) t(" · ما لقيت $gaps حلقة", " · $gaps not found") else ""),
+                        fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+                    if (searching) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp))
+                }
                 if (videos.isNotEmpty()) Row(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { onPlayList(videos, 0, false) }) { Icon(Icons.Default.PlayArrow, null); Text(t(" تشغيل من الحلقة الأولى", " Play from episode 1")) }
                     OutlinedButton(onClick = { onPlayList(videos, 0, true) }) { Icon(Icons.Default.Headphones, null); Text(t(" صوت فقط", " Audio only")) }
