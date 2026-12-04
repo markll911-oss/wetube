@@ -37,6 +37,8 @@ data class DownloadJob(
     val progress: Float = 0f,
     val stage: String = t("في الانتظار", "Waiting"),
     val error: String? = null,
+    /** Playlist the finished file is added to (chosen in the Download dialog). */
+    val playlistId: String? = null,
 )
 
 /** A simple sequential download queue; the work runs inside [DownloadService]. */
@@ -47,8 +49,11 @@ object DownloadQueue {
     @Volatile private var cancelId: String? = null
     @Volatile private var pauseId: String? = null
 
-    fun enqueue(context: Context, item: VideoItem, kind: DownloadKind, height: Int = 0) {
-        val job = DownloadJob(UUID.randomUUID().toString(), item, kind, height)
+    /** Last playlist picked in the Download dialog, offered again next time. */
+    @Volatile var lastPlaylistId: String? = null
+
+    fun enqueue(context: Context, item: VideoItem, kind: DownloadKind, height: Int = 0, playlistId: String? = null) {
+        val job = DownloadJob(UUID.randomUUID().toString(), item, kind, height, playlistId = playlistId)
         synchronized(this) { _jobs.value = _jobs.value + job; save() }
         ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java))
     }
@@ -103,6 +108,13 @@ object DownloadQueue {
 
     private fun workDir(context: Context, id: String) = File(context.filesDir, "downloads-work/dl-$id")
 
+    /** Puts the just-saved file into the playlist picked when the download started (replacing its online copy). */
+    private fun addToChosenPlaylist(id: String) {
+        val pid = _jobs.value.find { it.id == id }?.playlistId ?: return
+        val d = LibraryStore.downloads.value.find { it.id == id } ?: return
+        LibraryStore.addLocalToPlaylist(pid, d.toVideoItem())
+    }
+
     private fun save() {
         val f = queueFile ?: return
         lastSave = System.currentTimeMillis()
@@ -111,7 +123,7 @@ object DownloadQueue {
             .forEach { j ->
                 arr.put(org.json.JSONObject().put("id", j.id).put("item", j.item.toJson()).put("kind", j.kind.name)
                     .put("height", j.height).put("state", j.state.name).put("progress", j.progress.toDouble())
-                    .put("error", j.error ?: ""))
+                    .put("error", j.error ?: "").put("playlist", j.playlistId ?: ""))
             }
         runCatching { f.writeText(arr.toString()) }
     }
@@ -138,6 +150,7 @@ object DownloadQueue {
                         else -> t("في الانتظار", "Waiting")
                     },
                     error = o.optString("error").ifBlank { null },
+                    playlistId = o.optString("playlist").ifBlank { null },
                 )
             }
         }.getOrDefault(emptyList())
@@ -246,7 +259,7 @@ object DownloadQueue {
                     sizeBytes = file.length(), createdAt = System.currentTimeMillis(), durationSec = info.duration,
                 )
             )
-            update(id) { it.copy(state = JobState.DONE, progress = 1f, stage = t("تم الحفظ في ", "Saved to ") + com.wetube.app.data.Settings.describe(com.wetube.app.data.Settings.saveTree.value)) }
+            addToChosenPlaylist(id); update(id) { it.copy(state = JobState.DONE, progress = 1f, stage = t("تم الحفظ في ", "Saved to ") + com.wetube.app.data.Settings.describe(com.wetube.app.data.Settings.saveTree.value)) }
         } catch (e: InterruptedException) {
             if (pauseId == id) { paused = true; update(id) { it.copy(state = JobState.PAUSED, stage = t("متوقف مؤقتًا، اضغط ▶ للمتابعة", "Paused, tap ▶ to continue")) } }
             else update(id) { it.copy(state = JobState.CANCELLED, stage = t("أُلغي", "Cancelled")) }
@@ -368,7 +381,7 @@ object DownloadQueue {
                 sizeBytes = file.length(), createdAt = System.currentTimeMillis(), durationSec = meta.durationSec,
             )
         )
-        update(id) { it.copy(state = JobState.DONE, progress = 1f, stage = t("تم الحفظ في ", "Saved to ") + com.wetube.app.data.Settings.describe(com.wetube.app.data.Settings.saveTree.value)) }
+        addToChosenPlaylist(id); update(id) { it.copy(state = JobState.DONE, progress = 1f, stage = t("تم الحفظ في ", "Saved to ") + com.wetube.app.data.Settings.describe(com.wetube.app.data.Settings.saveTree.value)) }
     }
 
     private fun contentLength(known: Long?, url: String): Long {

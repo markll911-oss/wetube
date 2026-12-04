@@ -95,6 +95,15 @@ object LibraryStore {
         if (it.id == id && it.items.none { e -> e.key == item.key }) it.copy(items = it.items + item) else it
     })
 
+    /** Adds a downloaded file; if the playlist already has the online version of it, the file takes its place. */
+    fun addLocalToPlaylist(id: String, item: VideoItem) = savePlaylists(_playlists.value.map { p ->
+        if (p.id != id || p.items.any { it.key == item.key }) p
+        else {
+            val i = p.items.indexOfFirst { it.localUri == null && it.url.isNotBlank() && it.url == item.url }
+            if (i >= 0) p.copy(items = p.items.toMutableList().apply { set(i, item) }) else p.copy(items = p.items + item)
+        }
+    })
+
     fun removeFromPlaylist(id: String, index: Int) = savePlaylists(_playlists.value.map {
         if (it.id == id && index in it.items.indices) it.copy(items = it.items.toMutableList().apply { removeAt(index) }) else it
     })

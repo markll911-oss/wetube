@@ -77,6 +77,7 @@ fun DownloadsScreen(actions: VideoActions, onPlayList: (List<VideoItem>, Int, Bo
     val jobs by DownloadQueue.jobs.collectAsState()
     val files by LibraryStore.downloads.collectAsState()
     var filter by remember { mutableStateOf(0) } // 0 all, 1 audio, 2 video
+    var addAll by remember { mutableStateOf(false) }
     val shown = files.filter {
         when (filter) { 1 -> it.kind != DownloadKind.VIDEO; 2 -> it.kind == DownloadKind.VIDEO; else -> true }
     }
@@ -141,7 +142,9 @@ fun DownloadsScreen(actions: VideoActions, onPlayList: (List<VideoItem>, Int, Bo
             Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { onPlayList(items, 0, false) }) { Icon(Icons.Default.PlayArrow, null); Text(t(" تشغيل الكل", " Play all")) }
                 OutlinedButton(onClick = { onPlayList(items.shuffled(), 0, false) }) { Icon(Icons.Default.Shuffle, null); Text(t(" عشوائي", " Shuffle")) }
+                OutlinedButton(onClick = { addAll = true }) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Filled.PlaylistAdd, null); Text(t(" إلى قائمة", " To playlist")) }
             }
+            if (addAll) AddToPlaylistDialog(items) { addAll = false }
             Text(t("الملفات محفوظة في ", "Files are saved in ") + com.wetube.app.data.Settings.describe(com.wetube.app.data.Settings.saveTree.value) + t(" وتعمل بدون إنترنت. غيّر المكان من الإعدادات.", " and work offline. Change the location in Settings."), fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
         }

@@ -49,9 +49,15 @@ import com.wetube.app.data.Streams
 import com.wetube.app.data.VideoItem
 import com.wetube.app.data.YouTubeRepo
 import com.wetube.app.download.DownloadQueue
+import androidx.compose.foundation.horizontalScroll
 
 @Composable
-fun AddToPlaylistDialog(item: VideoItem, onDismiss: () -> Unit) {
+fun AddToPlaylistDialog(item: VideoItem, onDismiss: () -> Unit) = AddToPlaylistDialog(listOf(item), onDismiss)
+
+/** Adds one or many videos/songs (online or downloaded) to a playlist. */
+@Composable
+fun AddToPlaylistDialog(list: List<VideoItem>, onDismiss: () -> Unit) {
+    val item = list.firstOrNull() ?: return
     val ctx = LocalContext.current
     val playlists by LibraryStore.playlists.collectAsState()
     var newName by remember { mutableStateOf("") }
@@ -60,12 +66,12 @@ fun AddToPlaylistDialog(item: VideoItem, onDismiss: () -> Unit) {
         title = { Text(t("إضافة إلى قائمة تشغيل", "Add to playlist")) },
         text = {
             Column {
-                Text(item.title, maxLines = 2, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (list.size == 1) item.title else t("${list.size} ملف", "${list.size} files"), maxLines = 2, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 LazyColumn(Modifier.heightIn(max = 280.dp).padding(top = 8.dp)) {
                     items(playlists, key = { it.id }) { p ->
                         Row(
                             Modifier.fillMaxWidth().clickable {
-                                LibraryStore.addToPlaylist(p.id, item)
+                                list.forEach { v -> if (v.isLocal) LibraryStore.addLocalToPlaylist(p.id, v) else LibraryStore.addToPlaylist(p.id, v) }
                                 Toast.makeText(ctx, t("أضيف إلى «${p.name}»", "Added to \"${p.name}\""), Toast.LENGTH_SHORT).show()
                                 onDismiss()
                             }.padding(vertical = 12.dp, horizontal = 4.dp),
@@ -79,7 +85,7 @@ fun AddToPlaylistDialog(item: VideoItem, onDismiss: () -> Unit) {
                 HorizontalDivider(Modifier.padding(vertical = 6.dp))
                 val create = {
                     if (newName.isNotBlank()) {
-                        val p = LibraryStore.createPlaylist(newName, listOf(item))
+                        val p = LibraryStore.createPlaylist(newName, list)
                         Toast.makeText(ctx, t("أُنشئت «${p.name}»", "Created \"${p.name}\""), Toast.LENGTH_SHORT).show()
                         onDismiss()
                     }
@@ -105,6 +111,8 @@ fun DownloadDialog(item: VideoItem, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     var options by remember { mutableStateOf<List<DlOption>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    val playlists by LibraryStore.playlists.collectAsState()
+    var target by remember { mutableStateOf(DownloadQueue.lastPlaylistId?.takeIf { id -> LibraryStore.playlists.value.any { it.id == id } }) }
     LaunchedEffect(item.url) {
         if (com.wetube.app.data.Dailymotion.isDm(item.url)) {
             runCatching {
@@ -145,6 +153,20 @@ fun DownloadDialog(item: VideoItem, onDismiss: () -> Unit) {
         text = {
             Column {
                 Text(item.title, maxLines = 2, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (playlists.isNotEmpty()) {
+                    Text(t("بعد التحميل أضفه إلى:", "After download, add to:"), fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 10.dp))
+                    Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(top = 4.dp),
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
+                        androidx.compose.material3.FilterChip(selected = target == null, onClick = { target = null },
+                            label = { Text(t("بدون قائمة", "No playlist")) })
+                        playlists.forEach { p ->
+                            androidx.compose.material3.FilterChip(selected = target == p.id, onClick = { target = p.id },
+                                label = { Text(p.name) },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Filled.QueueMusic, null, Modifier.size(18.dp)) })
+                        }
+                    }
+                }
                 when {
                     error != null -> Text(error!!, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 12.dp))
                     options == null -> Row(Modifier.padding(24.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -162,8 +184,11 @@ fun DownloadDialog(item: VideoItem, onDismiss: () -> Unit) {
                                             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { Toast.makeText(app, msg, Toast.LENGTH_LONG).show() }
                                         }
                                     } else {
-                                        DownloadQueue.enqueue(ctx, item, o.kind, o.height)
-                                        Toast.makeText(ctx, t("بدأ التحميل: ${o.label}", "Download started: ${o.label}"), Toast.LENGTH_SHORT).show()
+                                        DownloadQueue.lastPlaylistId = target
+                                        DownloadQueue.enqueue(ctx, item, o.kind, o.height, target)
+                                        val pn = playlists.find { it.id == target }?.name
+                                        Toast.makeText(ctx, t("بدأ التحميل: ${o.label}", "Download started: ${o.label}") +
+                                            (pn?.let { t(" ← «$it»", " → \"$it\"") } ?: ""), Toast.LENGTH_SHORT).show()
                                     }
                                     onDismiss()
                                 }.padding(vertical = 10.dp, horizontal = 4.dp),
