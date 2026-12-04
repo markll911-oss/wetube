@@ -9,7 +9,7 @@ object Episodes {
         RegexOption.IGNORE_CASE,
     )
     private val generic = setOf(
-        "مسلسل", "المسلسل", "باكستاني", "الباكستاني", "التركي", "الهندي", "الكوري", "للعرب", "مترجمه", "مدبلجه", "بجودة", "عالية", "تركي", "هندي", "كوري", "مترجم", "مترجمة", "مدبلج", "مدبلجة", "عربي", "العربية", "بالعربي", "باللغة",
+        "مسلسل", "المسلسل", "دبلجة", "دبلجه", "مدبلجة", "عربية", "عربيه", "بالعربية", "dubbed", "dub", "series", "season", "الموسم", "باكستاني", "الباكستاني", "التركي", "الهندي", "الكوري", "للعرب", "مترجمه", "مدبلجه", "بجودة", "عالية", "تركي", "هندي", "كوري", "مترجم", "مترجمة", "مدبلج", "مدبلجة", "عربي", "العربية", "بالعربي", "باللغة",
         "كامل", "كاملة", "الحلقة", "الحلقه", "حلقة", "full", "episode", "ep", "hd", "official", "drama", "subtitles", "sub",
         "eng", "english", "arabic", "new", "promo", "teaser", "-", "|", "the",
     )
@@ -18,12 +18,14 @@ object Episodes {
 
     private fun words(s: String) = s.lowercase()
         .replace(Regex("[\\[\\](){}|،,:.!؟?\"'«»#\\-_/]"), " ")
-        .split(Regex("\\s+")).filter { it.length > 1 && it !in generic && it.toIntOrNull() == null }
+        .split(Regex("\\s+")).filter { it.length > 1 && it !in generic && it.none { c -> c.isDigit() } }
 
     /** The series name: the part of the title around the episode marker, without the generic words. */
     fun seriesKey(title: String): List<String> {
         val seg = title.split('|', '｜').firstOrNull { marker.containsMatchIn(it) } ?: title
-        return words(marker.replace(seg, " ")).distinct()
+        val k = words(marker.replace(seg, " ")).distinct()
+        // Titles like "Name | Dubbed | الحلقة 1 | 7" keep the episode marker in its own part: use the whole title then.
+        return k.ifEmpty { words(marker.replace(title, " ")).distinct() }
     }
 
     private fun similar(a: List<String>, b: List<String>): Boolean {
@@ -53,6 +55,22 @@ object Episodes {
             if (round == rounds - 1 || !page.hasMore) return@repeat
             page = runCatching { YouTubeRepo.searchMore(page) }.getOrNull() ?: return@repeat
         }
+        // The uploader's channel usually has every episode, so look there too.
+        current.uploaderUrl?.takeIf { it.isNotBlank() }?.let { ch ->
+            runCatching {
+                val cp = YouTubeRepo.channel(ch)
+                var vids = cp.videos; var nx = cp.next
+                repeat(rounds) {
+                    for (v in vids) {
+                        val en = number(v.title) ?: continue
+                        if (en !in found && similar(key, seriesKey(v.title))) found[en] = v
+                    }
+                    val tab = cp.tab; val p = nx
+                    if (tab == null || p == null) return@repeat
+                    val more = YouTubeRepo.channelMore(tab, p); vids = more.first; nx = more.second
+                }
+            }
+        }
         return if (found.size >= 2) found.entries.sortedBy { it.key }.map { it.key to it.value } else emptyList()
     }
 
@@ -61,7 +79,9 @@ object Episodes {
         val seg = title.split('|', '｜').firstOrNull { marker.containsMatchIn(it) } ?: title
         val m = marker.find(seg) ?: return seg.trim()
         val before = seg.substring(0, m.range.first).trim(' ', '-', '–', ':', '|', '.', '،')
-        return before.ifBlank { seriesKey(title).joinToString(" ") }
+        if (before.isNotBlank() && words(before).isNotEmpty()) return before
+        return title.split('|', '｜').map { it.trim() }.firstOrNull { !marker.containsMatchIn(it) && words(it).isNotEmpty() }
+            ?: seriesKey(title).joinToString(" ")
     }
 
     class Group(val name: String, val seed: VideoItem, val count: Int, val thumbnail: String?)

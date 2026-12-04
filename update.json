@@ -1,6 +1,6 @@
 {
-  "version": "3.4",
-  "versionCode": 25,
+  "version": "3.5",
+  "versionCode": 26,
   "apk": "https://raw.githubusercontent.com/markll911-oss/wetube/main/releases/WeTube.apk",
-  "notes": "بطاقة مسلسل في نتائج البحث: اضغطها تطلع لك كل الحلقات مرتبة في قائمة، وتقدر تشغلها من الحلقة الأولى."
+  "notes": "إصلاح قائمة حلقات المسلسل للعناوين مثل «اسم المسلسل | دبلجة عربية | الحلقة 1»، والبحث عن الحلقات في قناة الناشر كمان."
 }
