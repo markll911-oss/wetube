@@ -92,6 +92,9 @@ sealed interface Screen {
 
 class MainActivity : ComponentActivity() {
     private val stack = mutableStateListOf<Screen>(Screen.Home)
+
+    /** Goes back from [s] only if it is still the screen on top (a screen can ask twice while it animates out). */
+    private fun popIf(s: Screen) { if (stack.size > 1 && stack.last() == s) stack.removeAt(stack.lastIndex) }
     private var fullscreen by mutableStateOf(false)
     private var inPip by mutableStateOf(false)
 
@@ -333,14 +336,14 @@ class MainActivity : ComponentActivity() {
                         androidx.compose.runtime.CompositionLocalProvider(LocalSharedScope provides sharedScope, LocalScreenScope provides this) {
                         when (target) {
                             Screen.Home -> HomeScreen(home, actions, ::openVideo, { stack.add(Screen.PlaylistDetail(it)) }, ::playList, ::openSettings) { stack.add(Screen.Series(it)) }
-                            Screen.Downloads -> DownloadsScreen(actions, ::playList, ::openSettings)
+                            Screen.Downloads -> DownloadsScreen(actions, ::playList, ::openSettings) { stack.add(Screen.PlaylistDetail(it)) }
                             Screen.Subscriptions -> SubscriptionsScreen(actions, ::openVideo, ::openSettings)
                             Screen.Playlists -> PlaylistsScreen(::openSettings) { stack.add(Screen.PlaylistDetail(it)) }
-                            is Screen.PlaylistDetail -> PlaylistDetailScreen(target.id, actions, { stack.removeAt(stack.lastIndex) }, ::playList)
+                            is Screen.PlaylistDetail -> PlaylistDetailScreen(target.id, actions, { popIf(target) }, ::playList)
                             Screen.Watch -> WatchScreen(actions, ::openVideo, false) { applyFullscreen(true) }
                             Screen.Settings -> SettingsScreen { if (stack.size > 1) stack.removeAt(stack.lastIndex) else navigateTab(Screen.Home) }
-                            is Screen.Series -> SeriesScreen(target.seed, actions, { stack.removeAt(stack.lastIndex) }, ::playList)
-                            is Screen.Channel -> ChannelScreen(target.url, actions, { stack.removeAt(stack.lastIndex) }, ::openVideo, ::playList)
+                            is Screen.Series -> SeriesScreen(target.seed, actions, { popIf(target) }, ::playList)
+                            is Screen.Channel -> ChannelScreen(target.url, actions, { popIf(target) }, ::openVideo, ::playList)
                         }
                         }
                         }

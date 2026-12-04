@@ -1,5 +1,8 @@
 package com.wetube.app.ui
 
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.material.icons.filled.Pause
@@ -72,7 +75,7 @@ import com.wetube.app.player.PlayerConnection
 import com.wetube.app.data.VideoItem
 
 @Composable
-fun DownloadsScreen(actions: VideoActions, onPlayList: (List<VideoItem>, Int, Boolean) -> Unit, onSettings: () -> Unit = {}) {
+fun DownloadsScreen(actions: VideoActions, onPlayList: (List<VideoItem>, Int, Boolean) -> Unit, onSettings: () -> Unit = {}, onOpenPlaylist: (String) -> Unit = {}) {
     val ctx = LocalContext.current
     val jobs by DownloadQueue.jobs.collectAsState()
     val files by LibraryStore.downloads.collectAsState()
@@ -142,6 +145,17 @@ fun DownloadsScreen(actions: VideoActions, onPlayList: (List<VideoItem>, Int, Bo
                 }
             }
         }
+        val seriesLists = playlists.filter { it.keep }
+        if (filter != 1 && seriesLists.isNotEmpty()) item {
+            Column {
+                Text(t("مسلسلاتي", "My series"), fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+                androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 6.dp)) {
+                    items(seriesLists.size, key = { "sl" + seriesLists[it].id }) { i ->
+                        Box(Modifier.width(240.dp)) { PlaylistCard(seriesLists[i], true) { onOpenPlaylist(seriesLists[i].id) } }
+                    }
+                }
+            }
+        }
         if (items.isNotEmpty()) item {
             Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { onPlayList(items, 0, false) }) { Icon(Icons.Default.PlayArrow, null); Text(t(" تشغيل الكل", " Play all")) }
@@ -191,24 +205,12 @@ fun PlaylistsScreen(onSettings: () -> Unit = {}, onOpen: (String) -> Unit) {
         if (playlists.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
             EmptyHint(t("أنشئ قائمة للأغاني أو الأفلام، ثم أضف إليها من زر ⋮ على أي فيديو.", "Create a playlist for songs or movies, then add to it from the ⋮ button on any video."), icon = androidx.compose.material.icons.Icons.AutoMirrored.Filled.PlaylistAdd)
         }
-        items(playlists, key = { it.id }) { p ->
-            Card(
-                Modifier.padding(6.dp).fillMaxWidth().clickable { onOpen(p.id) },
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-            ) {
-                Column {
-                    Thumb(p.items.firstOrNull()?.thumbnail, -1, Modifier.fillMaxWidth())
-                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.AutoMirrored.Filled.QueueMusic, null, tint = MaterialTheme.colorScheme.primary)
-                        Column(Modifier.padding(start = 10.dp)) {
-                            Text(p.name, fontWeight = FontWeight.Bold, maxLines = 1)
-                            Text(t("${p.items.size} عنصر", "${p.items.size} items"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-            }
-        }
+        val series = playlists.filter { it.keep }
+        val normal = playlists.filterNot { it.keep }
+        if (series.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(t("مسلسلاتي (فيديو)", "My series (video)")) }
+        items(series, key = { it.id }) { p -> PlaylistCard(p, true) { onOpen(p.id) } }
+        if (series.isNotEmpty() && normal.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(t("قوائمي", "My playlists")) }
+        items(normal, key = { it.id }) { p -> PlaylistCard(p, false) { onOpen(p.id) } }
     }
     if (creating) AlertDialog(
         onDismissRequest = { creating = false },
@@ -217,6 +219,28 @@ fun PlaylistsScreen(onSettings: () -> Unit = {}, onOpen: (String) -> Unit) {
         confirmButton = { TextButton(onClick = { LibraryStore.createPlaylist(name); name = ""; creating = false }) { Text(t("إنشاء", "Create")) } },
         dismissButton = { TextButton(onClick = { creating = false }) { Text(t("إلغاء", "Cancel")) } },
     )
+}
+
+@Composable
+fun PlaylistCard(p: com.wetube.app.data.Playlist, series: Boolean, onClick: () -> Unit) {
+            Card(
+                Modifier.padding(6.dp).fillMaxWidth().clickable(onClick = onClick),
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+            ) {
+                Column {
+                    Thumb(p.items.firstOrNull()?.thumbnail, -1, Modifier.fillMaxWidth())
+                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (series) Icons.Default.Movie else Icons.AutoMirrored.Filled.QueueMusic, null, tint = MaterialTheme.colorScheme.primary)
+                        Column(Modifier.padding(start = 10.dp)) {
+                            Text(p.name, fontWeight = FontWeight.Bold, maxLines = 1)
+                            val done = p.items.count { it.isLocal }
+                            Text(if (series) t("${p.items.size} حلقة · $done محملة", "${p.items.size} episodes · $done downloaded") else t("${p.items.size} عنصر", "${p.items.size} items"),
+                                fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
 }
 
 @Composable
@@ -273,9 +297,19 @@ fun PlaylistDetailScreen(id: String, actions: VideoActions, onBack: () -> Unit, 
         } else item { EmptyHint(t("القائمة فارغة", "This playlist is empty"), icon = androidx.compose.material.icons.Icons.AutoMirrored.Filled.QueueMusic) }
         itemsIndexed(p.items, key = { i, v -> "$i" + v.key }) { i, v ->
             VideoRow(v, { onPlayList(p.items, i, false) }, actions, trailing = {
-                IconButton(onClick = { LibraryStore.moveInPlaylist(id, i, i - 1) }, enabled = i > 0) { Icon(Icons.Default.KeyboardArrowUp, t("أعلى", "Up")) }
-                IconButton(onClick = { LibraryStore.moveInPlaylist(id, i, i + 1) }, enabled = i < p.items.lastIndex) { Icon(Icons.Default.KeyboardArrowDown, t("أسفل", "Down")) }
-                IconButton(onClick = { LibraryStore.removeFromPlaylist(id, i) }) { Icon(Icons.Default.Close, t("إزالة", "Remove")) }
+                // One small button so the title keeps its room (up / down / remove are inside).
+                var menu by remember { mutableStateOf(false) }
+                Box {
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Default.SwapVert, t("ترتيب", "Arrange")) }
+                    androidx.compose.material3.DropdownMenu(menu, { menu = false }) {
+                        if (i > 0) androidx.compose.material3.DropdownMenuItem({ Text(t("نقل لأعلى", "Move up")) }, { menu = false; LibraryStore.moveInPlaylist(id, i, i - 1) },
+                            leadingIcon = { Icon(Icons.Default.KeyboardArrowUp, null) })
+                        if (i < p.items.lastIndex) androidx.compose.material3.DropdownMenuItem({ Text(t("نقل لأسفل", "Move down")) }, { menu = false; LibraryStore.moveInPlaylist(id, i, i + 1) },
+                            leadingIcon = { Icon(Icons.Default.KeyboardArrowDown, null) })
+                        androidx.compose.material3.DropdownMenuItem({ Text(t("إزالة من القائمة", "Remove from playlist")) }, { menu = false; LibraryStore.removeFromPlaylist(id, i) },
+                            leadingIcon = { Icon(Icons.Default.Close, null) })
+                    }
+                }
             })
         }
     }
@@ -286,7 +320,7 @@ fun PlaylistDetailScreen(id: String, actions: VideoActions, onBack: () -> Unit, 
     )
     if (deleting) AlertDialog(
         onDismissRequest = { deleting = false }, title = { Text(t("حذف «${p.name}»؟", "Delete \"${p.name}\"?")) },
-        confirmButton = { TextButton(onClick = { deleting = false; LibraryStore.deletePlaylist(id); onBack() }) { Text(t("حذف", "Delete")) } },
+        confirmButton = { TextButton(onClick = { deleting = false; onBack(); LibraryStore.deletePlaylist(id) }) { Text(t("حذف", "Delete")) } },
         dismissButton = { TextButton(onClick = { deleting = false }) { Text(t("إلغاء", "Cancel")) } },
     )
 }
