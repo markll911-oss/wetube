@@ -106,6 +106,18 @@ fun DownloadDialog(item: VideoItem, onDismiss: () -> Unit) {
     var options by remember { mutableStateOf<List<DlOption>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(item.url) {
+        if (com.wetube.app.data.Dailymotion.isDm(item.url)) {
+            runCatching {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val vs = com.wetube.app.data.Dailymotion.variants(com.wetube.app.data.Dailymotion.hlsUrl(item.url))
+                    buildList {
+                        add(DlOption("MP3", t("تحويل الصوت إلى MP3 بجودة ${com.wetube.app.data.Settings.mp3Kbps.value}kbps", "Convert audio to MP3 at ${com.wetube.app.data.Settings.mp3Kbps.value}kbps"), DownloadKind.MP3, 0))
+                        vs.filter { it.height > 0 }.forEach { v -> add(DlOption(t("فيديو ${v.height}p", "Video ${v.height}p"), "MP4", DownloadKind.VIDEO, v.height)) }
+                    }
+                }
+            }.onSuccess { options = it }.onFailure { error = it.message ?: t("تعذّر جلب المعلومات", "Could not load details") }
+            return@LaunchedEffect
+        }
         runCatching {
             val info = YouTubeRepo.streamInfo(item.url)
             val heights = (Streams.avcVideoOnly(info, 2160).map { it.height } + Streams.muxed(info).map { it.height })

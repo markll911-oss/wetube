@@ -294,7 +294,7 @@ fun FeedCard(item: VideoItem, onClick: () -> Unit, actions: VideoActions?, edgeT
             Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                 if (item.uploader.isNotBlank()) Text(item.uploader, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp,
                     fontFamily = androidx.compose.ui.text.font.FontFamily.Default, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                val meta = listOf(compactViews(item.viewCount).let { if (it.isEmpty()) "" else "▷ $it" }, shortAge(item)).filter { it.isNotBlank() }.joinToString("   ")
+                val meta = listOf(if (com.wetube.app.data.Dailymotion.isDm(item.url)) "Dailymotion" else "", compactViews(item.viewCount).let { if (it.isEmpty()) "" else "▷ $it" }, shortAge(item)).filter { it.isNotBlank() }.joinToString("   ")
                 if (meta.isNotBlank()) Text(meta, maxLines = 1, fontSize = 14.sp,
                     fontFamily = androidx.compose.ui.text.font.FontFamily.Default, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

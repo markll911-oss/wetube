@@ -160,6 +160,14 @@ fun WatchScreen(actions: VideoActions, onOpen: (VideoItem) -> Unit, fullscreen: 
         val url = cur?.url ?: return@LaunchedEffect
         if (cur.isLocal || url.isBlank()) return@LaunchedEffect
         loading = true
+        if (com.wetube.app.data.Dailymotion.isDm(url)) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                details = com.wetube.app.data.Dailymotion.details(url)
+                related = com.wetube.app.data.Dailymotion.related(url)
+            }
+            loading = false
+            return@LaunchedEffect
+        }
         runCatching { YouTubeRepo.streamInfo(url) }.onSuccess { info ->
             related = YouTubeRepo.related(info)
             details = YouTubeRepo.toItem(info)

@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.content.ContextCompat
+import com.wetube.app.data.Dailymotion
 import com.wetube.app.data.DownloadKind
 import com.wetube.app.data.DownloadedFile
 import com.wetube.app.data.LibraryStore
@@ -162,6 +163,7 @@ object DownloadQueue {
         val work = workDir(context, id).apply { mkdirs() }
         try {
             update(id) { it.copy(state = JobState.RUNNING, stage = t("جارٍ جلب معلومات الفيديو", "Fetching video info"), progress = 0f) }
+            if (Dailymotion.isDm(job.item.url)) { runDailymotion(context, job, work); return }
             val info = YouTubeRepo.streamInfoBlocking(job.item.url, forceRefresh = true)
             val title = info.name ?: job.item.title
             update(id) { it.copy(item = it.item.copy(title = title, thumbnail = it.item.thumbnail ?: YouTubeRepo.bestThumb(info.thumbnails))) }
@@ -257,6 +259,116 @@ object DownloadQueue {
             cancelId = null
             pauseId = null
         }
+    }
+
+    /** Dailymotion: download the HLS segments of the chosen quality, then make an MP4 or MP3. */
+    private fun runDailymotion(context: Context, job: DownloadJob, work: File) {
+        val id = job.id
+        val progress = { p: Float, stage: String -> update(id) { it.copy(progress = p, stage = stage) } }
+        val meta = Dailymotion.details(job.item.url) ?: job.item
+        val title = meta.title.ifBlank { job.item.title }
+        update(id) { it.copy(item = it.item.copy(title = title, thumbnail = it.item.thumbnail ?: meta.thumbnail)) }
+        var variants = Dailymotion.variants(Dailymotion.hlsUrl(job.item.url))
+        if (variants.isEmpty()) throw IOException(t("لا توجد جودة متاحة للتحميل", "No downloadable quality available"))
+        fun pick(vs: List<Dailymotion.Variant>) = when {
+            // MP3 only needs the sound: take a small video stream (same audio).
+            job.kind != DownloadKind.VIDEO -> vs.filter { it.height in 1..480 }.maxByOrNull { it.height } ?: vs.last()
+            job.height > 0 -> vs.firstOrNull { it.height <= job.height } ?: vs.last()
+            else -> vs.first()
+        }
+        var variant = pick(variants)
+        var (init, segs) = Dailymotion.segments(variant.url)
+        if (segs.isEmpty()) throw IOException(t("لا توجد مقاطع للتحميل", "Nothing to download"))
+        val fmp4 = init != null
+        val partsDir = File(work, "parts").apply { mkdirs() }
+        val share = if (job.kind == DownloadKind.VIDEO) 0.95f else 0.4f
+        val buffer = ByteArray(64 * 1024)
+        fun download(url: String, dest: File) {
+            if (dest.exists()) return
+            val tmp = File(dest.path + ".part")
+            var attempt = 0
+            while (true) {
+                if (isCancelled(id)) throw InterruptedException()
+                try {
+                    val call = Http.media.newCall(Request.Builder().url(url).header("User-Agent", Http.DESKTOP_UA).build())
+                    currentCall = call
+                    call.execute().use { r ->
+                        if (!r.isSuccessful) throw HttpCodeException(r.code)
+                        FileOutputStream(tmp).use { out ->
+                            r.body.byteStream().use { input ->
+                                while (true) {
+                                    if (isCancelled(id)) throw InterruptedException()
+                                    val n = input.read(buffer); if (n < 0) break
+                                    out.write(buffer, 0, n)
+                                }
+                            }
+                        }
+                    }
+                    tmp.renameTo(dest); return
+                } catch (e: IOException) {
+                    if (isCancelled(id)) throw InterruptedException()
+                    tmp.delete()
+                    if (++attempt >= 12) throw e
+                    appContext?.let { ctx -> waitForNetwork(ctx, id) { update(id) { it.copy(stage = t("بانتظار الإنترنت…", "Waiting for internet…")) } } }
+                    if (e is HttpCodeException) {
+                        // Links expired (or the network changed): get fresh ones for the same quality.
+                        runCatching {
+                            variants = Dailymotion.variants(Dailymotion.hlsUrl(job.item.url))
+                            variant = variants.firstOrNull { it.height == variant.height } ?: pick(variants)
+                            val fresh = Dailymotion.segments(variant.url)
+                            if (fresh.second.size == segs.size) { init = fresh.first; segs = fresh.second }
+                        }
+                    }
+                    Thread.sleep(minOf(1000L * attempt, 5000L))
+                } finally { currentCall = null }
+            }
+        }
+        val label = if (job.kind == DownloadKind.VIDEO && variant.height > 0) t("تحميل الفيديو ${variant.height}p", "Downloading video ${variant.height}p") else t("تحميل الصوت", "Downloading audio")
+        init?.let { download(it, File(partsDir, "init")) }
+        segs.forEachIndexed { i, _ ->
+            download(segs[i], File(partsDir, "%06d".format(i)))
+            progress((i + 1f) / segs.size * share, label + " · ${((i + 1f) / segs.size * 100).toInt()}%")
+        }
+        // Join the pieces into one stream file.
+        val joined = File(work, if (fmp4) "joined.mp4" else "joined.ts")
+        FileOutputStream(joined).use { out ->
+            File(partsDir, "init").takeIf { it.exists() }?.inputStream()?.use { it.copyTo(out) }
+            segs.indices.forEach { i -> File(partsDir, "%06d".format(i)).inputStream().use { it.copyTo(out) } }
+        }
+        val base = safeName(title)
+        val (file, mime) = if (job.kind == DownloadKind.VIDEO) {
+            progress(0.96f, t("تجهيز ملف MP4", "Preparing the MP4 file"))
+            val out = File(work, "$base.mp4")
+            MediaTools.remux(joined, out)
+            out to "video/mp4"
+        } else {
+            val mp3 = File(work, "$base.mp3")
+            val started = System.currentTimeMillis()
+            var lastShown = 0L
+            MediaTools.toMp3(joined, mp3, com.wetube.app.data.Settings.mp3Kbps.value,
+                knownDurationUs = meta.durationSec.coerceAtLeast(0) * 1_000_000L, isCancelled = { isCancelled(id) }) { p ->
+                val now = System.currentTimeMillis()
+                if (now - lastShown > 700 || p >= 1f) {
+                    lastShown = now
+                    val elapsed = (now - started) / 1000
+                    val left = if (p > 0.02f) ((elapsed / p) - elapsed).toLong() else -1L
+                    val eta = if (left >= 60) t(" · باقي ~${left / 60} د", " · ~${left / 60} min left") else ""
+                    progress(share + p * (1 - share), t("تحويل إلى MP3: ${(p * 100).toInt()}%", "Converting to MP3: ${(p * 100).toInt()}%") + eta)
+                }
+            }
+            mp3 to "audio/mpeg"
+        }
+        joined.delete(); partsDir.deleteRecursively()
+        progress(0.98f, t("حفظ الملف", "Saving file"))
+        val uri = publish(context, file, mime)
+        LibraryStore.addDownload(
+            DownloadedFile(
+                id = id, title = title, uploader = meta.uploader, thumbnail = meta.thumbnail ?: job.item.thumbnail,
+                sourceUrl = job.item.url, uri = uri.toString(), displayName = file.name, kind = job.kind,
+                sizeBytes = file.length(), createdAt = System.currentTimeMillis(), durationSec = meta.durationSec,
+            )
+        )
+        update(id) { it.copy(state = JobState.DONE, progress = 1f, stage = t("تم الحفظ في ", "Saved to ") + com.wetube.app.data.Settings.describe(com.wetube.app.data.Settings.saveTree.value)) }
     }
 
     private fun contentLength(known: Long?, url: String): Long {

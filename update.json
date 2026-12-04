@@ -1,6 +1,6 @@
 {
-  "version": "3.0",
-  "versionCode": 21,
+  "version": "3.1",
+  "versionCode": 22,
   "apk": "https://raw.githubusercontent.com/markll911-oss/wetube/main/releases/WeTube.apk",
-  "notes": "اختيار جودة الفيديو أثناء التشغيل (زر الجودة في المشغّل وفي قائمة ⋮)."
+  "notes": "Dailymotion مدموج مع يوتيوب: بحث واحد، رائج مشترك، تشغيل بدون إعلانات، وتحميل فيديو وMP3."
 }

@@ -68,6 +68,47 @@ object MediaTools {
         }
     }
 
+    /** Rewrites a file that has both audio and video (e.g. an HLS .ts) into a normal MP4, no re-encoding. */
+    fun remux(input: File, out: File) {
+        val ex = MediaExtractor().apply { setDataSource(input.absolutePath) }
+        val muxer = MediaMuxer(out.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        try {
+            val map = HashMap<Int, Int>()
+            var size = 4 * 1024 * 1024
+            for (i in 0 until ex.trackCount) {
+                val f = ex.getTrackFormat(i)
+                val mime = f.getString(MediaFormat.KEY_MIME) ?: continue
+                if (!mime.startsWith("video/") && !mime.startsWith("audio/")) continue
+                ex.selectTrack(i)
+                map[i] = muxer.addTrack(f)
+                if (f.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) size = maxOf(size, f.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE))
+            }
+            if (map.isEmpty()) throw IOException(t("الملف لا يحتوي صوت أو صورة", "The file has no audio or video"))
+            muxer.start()
+            val buf = ByteBuffer.allocateDirect(size)
+            val info = MediaCodec.BufferInfo()
+            var firstUs = -1L
+            while (true) {
+                buf.clear()
+                val n = ex.readSampleData(buf, 0)
+                if (n < 0) break
+                val track = map[ex.sampleTrackIndex]
+                if (track != null) {
+                    if (firstUs < 0) firstUs = ex.sampleTime
+                    info.offset = 0; info.size = n
+                    info.presentationTimeUs = (ex.sampleTime - firstUs).coerceAtLeast(0)
+                    info.flags = if (ex.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
+                    muxer.writeSampleData(track, buf, info)
+                }
+                ex.advance()
+            }
+            muxer.stop()
+        } finally {
+            runCatching { muxer.release() }
+            ex.release()
+        }
+    }
+
     private fun selectTrack(ex: MediaExtractor, prefix: String): Int? {
         for (i in 0 until ex.trackCount) {
             val mime = ex.getTrackFormat(i).getString(MediaFormat.KEY_MIME) ?: continue

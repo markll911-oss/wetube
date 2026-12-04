@@ -133,12 +133,11 @@ fun HomeScreen(state: HomeState, actions: VideoActions, onOpen: (VideoItem) -> U
 
     fun loadMore() {
         val p = state.page ?: return
-        val next = p.next ?: return
-        val h = p.handler ?: return
+        if (!p.hasMore) return
         if (state.loadingMore) return
         state.loadingMore = true
         scope.launch {
-            runCatching { YouTubeRepo.searchMore(h, next) }.onSuccess {
+            runCatching { YouTubeRepo.searchMore(p) }.onSuccess {
                 state.page = it
                 state.results = (state.results + it.items).distinctBy { v -> v.url }
             }

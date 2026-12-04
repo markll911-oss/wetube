@@ -62,6 +62,11 @@ class WetubeMediaSourceFactory(context: Context) : MediaSource.Factory {
     fun resolve(item: MediaItem, forceRefresh: Boolean): MediaSource {
         val url = MediaIds.youTubeUrl(item.mediaId)
         val audioOnly = MediaIds.isAudioOnly(item.mediaId)
+        if (com.wetube.app.data.Dailymotion.isDm(url)) {
+            // Dailymotion: play its own adaptive HLS stream directly (no ad layer).
+            val hls = com.wetube.app.data.Dailymotion.hlsUrl(url)
+            return defaultFactory.createMediaSource(item.buildUpon().setUri(hls).setMimeType(MimeTypes.APPLICATION_M3U8).build())
+        }
         val info = YouTubeRepo.streamInfoBlocking(url, forceRefresh)
         val b = item.buildUpon()
 

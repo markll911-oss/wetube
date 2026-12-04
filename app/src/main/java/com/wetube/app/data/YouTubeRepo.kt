@@ -15,7 +15,23 @@ import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import java.util.concurrent.ConcurrentHashMap
 
-class SearchPage(val items: List<VideoItem>, val next: Page?, val handler: SearchQueryHandler?)
+class SearchPage(
+    val items: List<VideoItem>, val next: Page?, val handler: SearchQueryHandler?,
+    /** Next Dailymotion page to load (0 = no more). */
+    val dmNext: Int = 0, val query: String = "",
+) { val hasMore get() = next != null || dmNext > 0 }
+
+/** Mixes two result lists evenly so both sources show up together. */
+fun interleave(a: List<VideoItem>, b: List<VideoItem>): List<VideoItem> {
+    if (b.isEmpty()) return a
+    if (a.isEmpty()) return b
+    val out = ArrayList<VideoItem>(a.size + b.size)
+    val step = maxOf(1, a.size / b.size)
+    var bi = 0
+    a.forEachIndexed { i, v -> out.add(v); if ((i + 1) % step == 0 && bi < b.size) out.add(b[bi++]) }
+    while (bi < b.size) out.add(b[bi++])
+    return out
+}
 
 object YouTubeRepo {
     private val yt get() = ServiceList.YouTube
@@ -77,22 +93,48 @@ object YouTubeRepo {
         }.awaitAll().flatten().distinctBy { it.url }.sortedByDescending { it.uploadedAt }
     }
 
-    suspend fun search(query: String): SearchPage = withContext(Dispatchers.IO) {
-        val handler = yt.searchQHFactory.fromQuery(query, listOf("videos"), "")
-        val info = SearchInfo.getInfo(yt, handler)
-        SearchPage(map(info.relatedItems), info.nextPage, handler)
+    /** One search over YouTube and Dailymotion together, results mixed. */
+    suspend fun search(query: String): SearchPage = kotlinx.coroutines.coroutineScope {
+        val dm = async(Dispatchers.IO) { runCatching { Dailymotion.search(query, 1) }.getOrNull() }
+        val ytRes = withContext(Dispatchers.IO) {
+            runCatching {
+                val handler = yt.searchQHFactory.fromQuery(query, listOf("videos"), "")
+                val info = SearchInfo.getInfo(yt, handler)
+                Triple(map(info.relatedItems), info.nextPage, handler)
+            }
+        }
+        val d = dm.await()
+        val y = ytRes.getOrNull()
+        if (y == null && d == null) throw ytRes.exceptionOrNull() ?: Exception(t("تعذّر البحث", "Search failed"))
+        SearchPage(interleave(y?.first ?: emptyList(), d?.first ?: emptyList()), y?.second, y?.third,
+            dmNext = if (d?.second == true) 2 else 0, query = query)
     }
 
-    suspend fun searchMore(handler: SearchQueryHandler, page: Page): SearchPage = withContext(Dispatchers.IO) {
-        val more = SearchInfo.getMoreItems(yt, handler, page)
-        SearchPage(map(more.items), more.nextPage, handler)
+    suspend fun searchMore(prev: SearchPage): SearchPage = kotlinx.coroutines.coroutineScope {
+        val dm = async(Dispatchers.IO) {
+            if (prev.dmNext > 0) runCatching { Dailymotion.search(prev.query, prev.dmNext) }.getOrNull() else null
+        }
+        val y = withContext(Dispatchers.IO) {
+            val h = prev.handler; val p = prev.next
+            if (h != null && p != null) runCatching { SearchInfo.getMoreItems(yt, h, p) }.getOrNull() else null
+        }
+        val d = dm.await()
+        SearchPage(interleave(y?.items?.let { map(it) } ?: emptyList(), d?.first ?: emptyList()),
+            y?.nextPage, prev.handler, dmNext = if (d?.second == true) prev.dmNext + 1 else 0, query = prev.query)
     }
 
     suspend fun suggestions(query: String): List<String> = withContext(Dispatchers.IO) {
         runCatching { yt.suggestionExtractor.suggestionList(query) }.getOrDefault(emptyList())
     }
 
-    suspend fun trending(): List<VideoItem> = withContext(Dispatchers.IO) {
+    /** YouTube's trending list with Dailymotion's trending videos mixed in. */
+    suspend fun trending(): List<VideoItem> = kotlinx.coroutines.coroutineScope {
+        val dm = async(Dispatchers.IO) { runCatching { Dailymotion.trending() }.getOrDefault(emptyList()) }
+        val y = runCatching { ytTrending() }.getOrDefault(emptyList())
+        interleave(y, dm.await())
+    }
+
+    private suspend fun ytTrending(): List<VideoItem> = withContext(Dispatchers.IO) {
         val kiosks = yt.kioskList
         val ids = listOf(kiosks.defaultKioskId) + kiosks.availableKiosks.filter { it != kiosks.defaultKioskId }
         for (id in ids) {
@@ -142,6 +184,7 @@ object YouTubeRepo {
     /** Accepts a pasted or shared link; returns a normalized video URL or null. */
     fun normalizeVideoUrl(text: String): String? {
         val link = Regex("https?://\\S+").find(text)?.value ?: return null
+        if (Dailymotion.isDm(link)) return Dailymotion.idOf(link)?.let { Dailymotion.urlOf(it) }
         return runCatching {
             val lh = yt.streamLHFactory
             if (lh.acceptUrl(link)) lh.fromUrl(link).url else null
