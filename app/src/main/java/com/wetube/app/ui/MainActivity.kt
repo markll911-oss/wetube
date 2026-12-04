@@ -1,5 +1,6 @@
 package com.wetube.app.ui
 
+import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.ui.draw.shadow
@@ -79,6 +80,7 @@ sealed interface Screen {
     data object Home : Screen
     data object Downloads : Screen
     data object Playlists : Screen
+    data object Subscriptions : Screen
     data class PlaylistDetail(val id: String) : Screen
     data object Watch : Screen
     data object Settings : Screen
@@ -326,6 +328,7 @@ class MainActivity : ComponentActivity() {
                         when (target) {
                             Screen.Home -> HomeScreen(home, actions, ::openVideo, { stack.add(Screen.PlaylistDetail(it)) }, ::playList, ::openSettings)
                             Screen.Downloads -> DownloadsScreen(actions, ::playList, ::openSettings)
+                            Screen.Subscriptions -> SubscriptionsScreen(actions, ::openVideo, ::openSettings)
                             Screen.Playlists -> PlaylistsScreen(::openSettings) { stack.add(Screen.PlaylistDetail(it)) }
                             is Screen.PlaylistDetail -> PlaylistDetailScreen(target.id, actions, { stack.removeAt(stack.lastIndex) }, ::playList)
                             Screen.Watch -> WatchScreen(actions, ::openVideo, false) { applyFullscreen(true) }
@@ -384,6 +387,7 @@ class MainActivity : ComponentActivity() {
     private fun TabItems(tab: Screen, screen: Screen, hasPlayer: Boolean, rail: Boolean) {
         val entries = listOf(
             Triple(Screen.Home, t("الرئيسية", "Home"), Icons.Default.Home),
+            Triple(Screen.Subscriptions, t("الاشتراكات", "Subscriptions"), Icons.Default.Subscriptions),
             Triple(Screen.Playlists, t("قوائمي", "Playlists"), Icons.AutoMirrored.Filled.QueueMusic),
             Triple(Screen.Downloads, t("التحميلات", "Downloads"), Icons.Default.DownloadForOffline),
         )

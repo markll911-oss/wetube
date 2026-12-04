@@ -12,7 +12,7 @@ import java.io.IOException
  */
 object Dailymotion {
     private const val API = "https://api.dailymotion.com"
-    private const val FIELDS = "id,title,thumbnail_480_url,thumbnail_720_url,duration,owner.screenname,owner.avatar_80_url,views_total,created_time"
+    private const val FIELDS = "id,title,thumbnail_480_url,thumbnail_720_url,duration,owner.screenname,owner.username,owner.avatar_80_url,views_total,created_time"
 
     fun isDm(url: String?): Boolean = url != null && (url.contains("dailymotion.com/") || url.contains("dai.ly/"))
 
@@ -36,7 +36,36 @@ object Dailymotion {
         uploadedAt = o.optLong("created_time", 0).let { if (it > 0) it * 1000 else -1 },
         viewCount = o.optLong("views_total", -1),
         uploaderAvatar = o.optString("owner.avatar_80_url").ifBlank { null },
+        uploaderUrl = o.optString("owner.username").ifBlank { null }?.let { channelUrl(it) },
     )
+
+    fun channelUrl(username: String) = "https://www.dailymotion.com/$username"
+
+    /** Channel (user) name from a channel link like dailymotion.com/<username>. */
+    fun userOf(url: String): String? {
+        if (idOf(url) != null) return null
+        return Regex("dailymotion\\.com/([A-Za-z0-9_.-]+)/?$").find(url.substringBefore('?'))?.groupValues?.get(1)
+    }
+
+    fun isChannel(url: String?): Boolean = url != null && isDm(url) && userOf(url) != null
+
+    /** Channel page: info plus its newest videos (first page). */
+    fun channel(url: String): YouTubeRepo.ChannelPage {
+        val user = userOf(url) ?: throw IOException(t("رابط قناة غير صالح", "Invalid channel link"))
+        val info = get("$API/user/$user".toHttpUrl().newBuilder()
+            .addQueryParameter("fields", "username,screenname,avatar_240_url,cover_url,followers_total,description").build())
+        val name = info.optString("screenname").ifBlank { user }
+        val (videos, more) = channelVideos(user, 1)
+        return YouTubeRepo.ChannelPage(
+            Channel(channelUrl(user), name, info.optString("avatar_240_url").ifBlank { null }),
+            info.optString("cover_url").ifBlank { null }, info.optLong("followers_total", 0), info.optString("description"),
+            videos.map { it.copy(uploader = it.uploader.ifBlank { name }) }, null, null,
+            dmNext = if (more) 2 else 0,
+        )
+    }
+
+    fun channelVideos(user: String, page: Int): Pair<List<VideoItem>, Boolean> =
+        list("/user/$user/videos", mapOf("sort" to "recent", "page" to page.toString(), "limit" to "20"))
 
     private fun list(path: String, params: Map<String, String>): Pair<List<VideoItem>, Boolean> {
         val b = "$API$path".toHttpUrl().newBuilder().addQueryParameter("fields", FIELDS)

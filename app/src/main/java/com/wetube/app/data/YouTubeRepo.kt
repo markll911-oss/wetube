@@ -61,9 +61,12 @@ object YouTubeRepo {
     class ChannelPage(
         val channel: Channel, val banner: String?, val subscribers: Long, val description: String?,
         val videos: List<VideoItem>, val tab: org.schabi.newpipe.extractor.linkhandler.ListLinkHandler?, val next: Page?,
+        /** Dailymotion channels: next page number (0 = no more). */
+        val dmNext: Int = 0,
     )
 
     suspend fun channel(url: String): ChannelPage = withContext(Dispatchers.IO) {
+        if (Dailymotion.isDm(url)) return@withContext Dailymotion.channel(url)
         val info = org.schabi.newpipe.extractor.channel.ChannelInfo.getInfo(yt, url)
         val tab = info.tabs.firstOrNull { it.contentFilters.contains(org.schabi.newpipe.extractor.channel.tabs.ChannelTabs.VIDEOS) }
             ?: info.tabs.firstOrNull()

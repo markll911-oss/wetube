@@ -66,17 +66,29 @@ fun ChannelScreen(url: String, actions: VideoActions, onBack: () -> Unit, onOpen
     var next by remember(url) { mutableStateOf<org.schabi.newpipe.extractor.Page?>(null) }
     var error by remember(url) { mutableStateOf<String?>(null) }
     var loadingMore by remember { mutableStateOf(false) }
+    var dmNext by remember(url) { mutableStateOf(0) }
     val subsList by LibraryStore.subscriptions.collectAsState()
     val grid = rememberLazyGridState()
 
     LaunchedEffect(url) {
         runCatching { YouTubeRepo.channel(url) }
-            .onSuccess { page = it; videos = it.videos; next = it.next }
+            .onSuccess { page = it; videos = it.videos; next = it.next; dmNext = it.dmNext }
             .onFailure { error = it.message ?: t("تعذّر فتح القناة", "Could not open the channel") }
     }
     LaunchedEffect(grid, page) {
         snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { last ->
             val p = page ?: return@collect
+            if (!loadingMore && dmNext > 0 && last >= grid.layoutInfo.totalItemsCount - 6) {
+                val user = com.wetube.app.data.Dailymotion.userOf(url) ?: return@collect
+                loadingMore = true
+                scope.launch {
+                    runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.wetube.app.data.Dailymotion.channelVideos(user, dmNext) } }
+                        .onSuccess { (more, has) -> videos = (videos + more).distinctBy { it.url }; dmNext = if (has) dmNext + 1 else 0 }
+                        .onFailure { dmNext = 0 }
+                    loadingMore = false
+                }
+                return@collect
+            }
             val n = next ?: return@collect
             val tab = p.tab ?: return@collect
             if (!loadingMore && last >= grid.layoutInfo.totalItemsCount - 6) {
