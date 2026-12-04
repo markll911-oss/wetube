@@ -154,6 +154,15 @@ fun WatchScreen(actions: VideoActions, onOpen: (VideoItem) -> Unit, fullscreen: 
     var related by remember { mutableStateOf<List<VideoItem>>(emptyList()) }
     var details by remember { mutableStateOf<VideoItem?>(null) }
     var loading by remember { mutableStateOf(false) }
+    var episodes by remember { mutableStateOf<List<Pair<Int, VideoItem>>>(emptyList()) }
+    // Series: find the other episodes and list them in order (kept while moving between episodes).
+    LaunchedEffect(cur?.url) {
+        val c = cur ?: return@LaunchedEffect
+        if (c.isLocal || com.wetube.app.data.Episodes.number(c.title) == null) { episodes = emptyList(); return@LaunchedEffect }
+        if (episodes.any { it.second.url == c.url }) return@LaunchedEffect
+        episodes = emptyList()
+        episodes = com.wetube.app.data.Episodes.find(c)
+    }
 
     LaunchedEffect(cur?.url) {
         related = emptyList(); details = null
@@ -215,14 +224,14 @@ fun WatchScreen(actions: VideoActions, onOpen: (VideoItem) -> Unit, fullscreen: 
                     item { InfoBlock(shown, state.audioOnly, state.repeatMode, state.shuffle, actions, controller, onToggleFullscreen, colors.accent) }
                 }
                 LazyColumn(Modifier.width(400.dp).fillMaxHeight().padding(top = 12.dp, end = 8.dp)) {
-                    sidePanel(queue, state.index, related, loading, actions, onOpen)
+                    sidePanel(queue, state.index, related, loading, actions, onOpen, episodes, cur?.url)
                 }
             }
         } else {
             LazyColumn(Modifier.fillMaxSize()) {
                 item { playerSlot(false) }
                 item { Box(Modifier.padding(horizontal = 12.dp)) { InfoBlock(shown, state.audioOnly, state.repeatMode, state.shuffle, actions, controller, onToggleFullscreen, colors.accent) } }
-                sidePanel(queue, state.index, related, loading, actions, onOpen)
+                sidePanel(queue, state.index, related, loading, actions, onOpen, episodes, cur?.url)
             }
         }
     }
@@ -232,7 +241,50 @@ fun WatchScreen(actions: VideoActions, onOpen: (VideoItem) -> Unit, fullscreen: 
 private fun LazyListScope.sidePanel(
     queue: List<VideoItem>, index: Int, related: List<VideoItem>, loading: Boolean,
     actions: VideoActions, onOpen: (VideoItem) -> Unit,
+    episodes: List<Pair<Int, VideoItem>> = emptyList(), currentUrl: String? = null,
 ) {
+    if (episodes.size >= 2) {
+        val list = episodes.map { it.second }
+        val curIdx = episodes.indexOfFirst { it.second.url == currentUrl }.coerceAtLeast(0)
+        item {
+            Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                SectionTitle(t("حلقات المسلسل (${episodes.size})", "Episodes (${episodes.size})"), Modifier.weight(1f))
+                androidx.compose.material3.TextButton(onClick = { PlayerConnection.play(list, 0, false) }) {
+                    Text(t("من الحلقة الأولى", "From episode 1"))
+                }
+            }
+        }
+        item {
+            val rowState = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (curIdx - 1).coerceAtLeast(0))
+            androidx.compose.foundation.lazy.LazyRow(
+                state = rowState,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                itemsIndexed(episodes, key = { _, e -> "e" + e.first + e.second.url }) { i, (n, v) ->
+                    val isCur = v.url == currentUrl
+                    Column(
+                        Modifier.width(168.dp).clip(RoundedCornerShape(14.dp))
+                            .background(if (isCur) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                            // Plays from this episode on, so the next episode follows automatically.
+                            .clickable(enabled = !isCur) { PlayerConnection.play(list, i, false) }
+                            .padding(6.dp),
+                    ) {
+                        Box {
+                            Thumb(v.thumbnail, v.durationSec, Modifier.fillMaxWidth(), progressKey = v.key)
+                            Text(t("الحلقة $n", "Ep $n"), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.align(Alignment.TopStart).padding(6.dp)
+                                    .background(if (isCur) MaterialTheme.colorScheme.primary else Color(0xCC000000), RoundedCornerShape(6.dp))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp))
+                        }
+                        Text(if (isCur) t("▶ تشاهدها الآن", "▶ Now playing") else v.title, maxLines = 2, fontSize = 12.sp,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp),
+                            fontWeight = if (isCur) FontWeight.Bold else FontWeight.Normal)
+                    }
+                }
+            }
+        }
+    }
     if (queue.size > 1) {
         item { SectionTitle(t("قائمة التشغيل الحالية (${index + 1}/${queue.size})", "Now playing (${index + 1}/${queue.size})")) }
         itemsIndexed(queue, key = { i, v -> "q$i" + v.key }) { i, v ->
@@ -259,7 +311,7 @@ private fun InfoBlock(item: VideoItem?, audioOnly: Boolean, repeatMode: Int, shu
                 androidx.compose.material3.Button(onClick = { actions.onDownload(item) }, modifier = Modifier.weight(1f).height(48.dp),
                     colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color(0xFF101418))) {
                     Icon(Icons.Default.Download, null, Modifier.size(20.dp))
-                    Text(t("  تحميل الفيديو / MP3", "  Download video / MP3"), fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(t("  تحميل", "  Download"), fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             } else Spacer(Modifier.weight(1f))
             val ctx = androidx.compose.ui.platform.LocalContext.current
