@@ -97,4 +97,26 @@ class GesturePlayerView(context: Context) : PlayerView(context) {
         }
         return super.dispatchTouchEvent(ev)
     }
+
+    // Mouse (Chromebook): moving the pointer shows the controls; the pointer hides with them.
+    private var lastHover = 0L
+    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_HOVER_MOVE || ev.actionMasked == MotionEvent.ACTION_HOVER_ENTER) {
+            val now = android.os.SystemClock.uptimeMillis()
+            if (useController && now - lastHover > 150) { lastHover = now; showController(); pointerFor(true) }
+        }
+        return super.dispatchGenericMotionEvent(ev)
+    }
+
+    private fun pointerFor(visible: Boolean) {
+        if (android.os.Build.VERSION.SDK_INT >= 24) {
+            pointerIcon = if (visible) null else android.view.PointerIcon.getSystemIcon(context, android.view.PointerIcon.TYPE_NULL)
+        }
+    }
+
+    init {
+        setControllerVisibilityListener(ControllerVisibilityListener { v -> pointerFor(v == VISIBLE) })
+        // A light dark veil behind the controls instead of the heavy default one.
+        findViewById<android.view.View>(androidx.media3.ui.R.id.exo_controls_background)?.setBackgroundColor(0x40000000)
+    }
 }

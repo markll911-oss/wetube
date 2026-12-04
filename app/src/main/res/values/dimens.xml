@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Bigger player controls (Media3 defaults are 52dp). -->
+    <dimen name="exo_icon_size">64dp</dimen>
+    <dimen name="exo_media_button_width">84dp</dimen>
+    <dimen name="exo_media_button_height">64dp</dimen>
+    <dimen name="exo_icon_horizontal_margin">8dp</dimen>
+    <dimen name="exo_small_icon_width">48dp</dimen>
+    <dimen name="exo_small_icon_height">48dp</dimen>
+    <dimen name="exo_small_icon_padding_horizontal">12dp</dimen>
+    <dimen name="exo_small_icon_padding_vertical">12dp</dimen>
+</resources>

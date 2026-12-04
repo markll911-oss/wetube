@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Chromebook / tablet: large controls like YouTube. -->
+    <dimen name="exo_icon_size">96dp</dimen>
+    <dimen name="exo_media_button_width">120dp</dimen>
+    <dimen name="exo_media_button_height">96dp</dimen>
+    <dimen name="exo_icon_horizontal_margin">20dp</dimen>
+    <dimen name="exo_small_icon_width">56dp</dimen>
+    <dimen name="exo_small_icon_height">56dp</dimen>
+    <dimen name="exo_small_icon_padding_horizontal">14dp</dimen>
+    <dimen name="exo_small_icon_padding_vertical">14dp</dimen>
+</resources>
