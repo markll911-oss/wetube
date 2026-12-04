@@ -97,7 +97,7 @@ private fun RowSection(title: String, items: List<VideoItem>, actions: VideoActi
 @Composable
 fun HomeScreen(state: HomeState, actions: VideoActions, onOpen: (VideoItem) -> Unit,
                onOpenPlaylist: (String) -> Unit = {}, onPlayList: (List<VideoItem>, Int, Boolean) -> Unit = { _, _, _ -> },
-               onSettings: () -> Unit = {}) {
+               onSettings: () -> Unit = {}, onOpenSeries: (VideoItem) -> Unit = {}) {
     val playlists by LibraryStore.playlists.collectAsState()
     val subs by LibraryStore.subscriptions.collectAsState()
     val progress by LibraryStore.progress.collectAsState()
@@ -263,6 +263,10 @@ fun HomeScreen(state: HomeState, actions: VideoActions, onOpen: (VideoItem) -> U
                                 SectionTitle(t("نتائج: ${state.shownQuery}", "Results: ${state.shownQuery}"), Modifier.weight(1f))
                                 TextButton(onClick = { state.shownQuery = ""; state.query = ""; state.results = emptyList() }) { Text(t("الرئيسية", "Home")) }
                             }
+                        }
+                        val series = com.wetube.app.data.Episodes.groups(list)
+                        items(series.size, key = { "series" + series[it].seed.url }, span = { GridItemSpan(maxLineSpan) }) { i ->
+                            SeriesCard(series[i]) { onOpenSeries(series[i].seed) }
                         }
                     } else {
                         // The video that is playing now is already in the mini player, so it isn't listed again.

@@ -85,6 +85,7 @@ sealed interface Screen {
     data object Watch : Screen
     data object Settings : Screen
     data class Channel(val url: String) : Screen
+    data class Series(val seed: com.wetube.app.data.VideoItem) : Screen
 }
 
 class MainActivity : ComponentActivity() {
@@ -326,13 +327,14 @@ class MainActivity : ComponentActivity() {
                             label = "screens",
                         ) { target ->
                         when (target) {
-                            Screen.Home -> HomeScreen(home, actions, ::openVideo, { stack.add(Screen.PlaylistDetail(it)) }, ::playList, ::openSettings)
+                            Screen.Home -> HomeScreen(home, actions, ::openVideo, { stack.add(Screen.PlaylistDetail(it)) }, ::playList, ::openSettings) { stack.add(Screen.Series(it)) }
                             Screen.Downloads -> DownloadsScreen(actions, ::playList, ::openSettings)
                             Screen.Subscriptions -> SubscriptionsScreen(actions, ::openVideo, ::openSettings)
                             Screen.Playlists -> PlaylistsScreen(::openSettings) { stack.add(Screen.PlaylistDetail(it)) }
                             is Screen.PlaylistDetail -> PlaylistDetailScreen(target.id, actions, { stack.removeAt(stack.lastIndex) }, ::playList)
                             Screen.Watch -> WatchScreen(actions, ::openVideo, false) { applyFullscreen(true) }
                             Screen.Settings -> SettingsScreen { if (stack.size > 1) stack.removeAt(stack.lastIndex) else navigateTab(Screen.Home) }
+                            is Screen.Series -> SeriesScreen(target.seed, actions, { stack.removeAt(stack.lastIndex) }, ::playList)
                             is Screen.Channel -> ChannelScreen(target.url, actions, { stack.removeAt(stack.lastIndex) }, ::openVideo, ::playList)
                         }
                         }

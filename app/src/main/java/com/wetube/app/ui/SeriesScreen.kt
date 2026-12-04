@@ -1,0 +1,116 @@
+package com.wetube.app.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.wetube.app.data.Episodes
+import com.wetube.app.data.VideoItem
+import com.wetube.app.data.t
+
+/** A card in search results that stands for a whole series. */
+@Composable
+fun SeriesCard(g: Episodes.Group, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick, shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+    ) {
+        Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box {
+                AsyncImage(g.thumbnail, null, Modifier.width(150.dp).size(150.dp, 84.dp).clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop)
+                Surface(color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.7f), shape = RoundedCornerShape(topStart = 10.dp, bottomEnd = 10.dp),
+                    modifier = Modifier.align(Alignment.BottomEnd)) {
+                    Icon(Icons.AutoMirrored.Filled.PlaylistPlay, null, Modifier.padding(4.dp).size(22.dp), tint = androidx.compose.ui.graphics.Color.White)
+                }
+            }
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(t("مسلسل", "Series"), fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                Text(g.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(t("اضغط لعرض كل الحلقات بالترتيب", "Tap to see all episodes in order"), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/** All episodes of a series, in order. */
+@Composable
+fun SeriesScreen(seed: VideoItem, actions: VideoActions, onBack: () -> Unit,
+                 onPlayList: (List<VideoItem>, Int, Boolean) -> Unit) {
+    var eps by remember(seed.url) { mutableStateOf<List<Pair<Int, VideoItem>>?>(null) }
+    LaunchedEffect(seed.url) {
+        eps = runCatching { Episodes.find(seed, rounds = 8) }.getOrDefault(emptyList()).ifEmpty {
+            listOfNotNull(Episodes.number(seed.title)?.let { it to seed })
+        }
+    }
+    val list = eps
+    val videos = list?.map { it.second } ?: emptyList()
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+        item {
+            Column(Modifier.padding(8.dp)) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, t("رجوع", "Back")) }
+                Text(Episodes.seriesName(seed.title), fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 8.dp))
+                if (list != null) Text(t("${list.size} حلقة", "${list.size} episodes"), fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
+                if (videos.isNotEmpty()) Row(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { onPlayList(videos, 0, false) }) { Icon(Icons.Default.PlayArrow, null); Text(t(" تشغيل من الحلقة الأولى", " Play from episode 1")) }
+                    OutlinedButton(onClick = { onPlayList(videos, 0, true) }) { Icon(Icons.Default.Headphones, null); Text(t(" صوت فقط", " Audio only")) }
+                }
+            }
+        }
+        if (list == null) {
+            item { Text(t("جاري جمع الحلقات…", "Collecting episodes…"), Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            items(6) { VideoCardSkeleton(Modifier.padding(8.dp)) }
+        } else if (list.isEmpty()) item { EmptyHint(t("ما لقيت حلقات لهذا المسلسل", "No episodes found")) }
+        else itemsIndexed(list, key = { _, e -> e.second.url }) { i, (n, v) ->
+            Row(Modifier.fillMaxWidth().clickable { onPlayList(videos, i, false) }.padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("$n", fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(36.dp), color = MaterialTheme.colorScheme.primary)
+                Thumb(v.thumbnail, v.durationSec, Modifier.width(150.dp), progressKey = v.key)
+                Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                    Text(t("الحلقة $n", "Episode $n"), fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                    Text(v.title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (v.uploader.isNotBlank()) Text(v.uploader, maxLines = 1, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                MoreMenu(v, actions)
+            }
+        }
+    }
+}

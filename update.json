@@ -1,6 +1,6 @@
 {
-  "version": "3.3",
-  "versionCode": 24,
+  "version": "3.4",
+  "versionCode": 25,
   "apk": "https://raw.githubusercontent.com/markll911-oss/wetube/main/releases/WeTube.apk",
-  "notes": "الاشتراكات: صفحة جديدة لآخر فيديوهات قنواتك من يوتيوب وDailymotion. فتح قنوات Dailymotion والاشتراك فيها."
+  "notes": "بطاقة مسلسل في نتائج البحث: اضغطها تطلع لك كل الحلقات مرتبة في قائمة، وتقدر تشغلها من الحلقة الأولى."
 }
