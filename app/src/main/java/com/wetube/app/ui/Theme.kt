@@ -100,7 +100,18 @@ fun WeTubeTheme(content: @Composable () -> Unit) {
     val accent by com.wetube.app.data.Settings.accent.collectAsState()
     val dark = when (mode) { 1 -> false; 2 -> androidx.compose.foundation.isSystemInDarkTheme(); else -> true }
     val a = Accents.getOrElse(accent) { Accents[0] }
-    val scheme = if (dark) darkScheme(a.second) else lightScheme(a.third)
+    val scheme = when {
+        mode == 3 -> darkScheme(a.second).copy(
+            background = Color.Black, surface = Color.Black,
+            surfaceContainerLowest = Color.Black, surfaceContainerLow = Color(0xFF0A0A0A),
+            surfaceContainer = Color(0xFF0E0E0E), surfaceContainerHigh = Color(0xFF161616),
+            surfaceContainerHighest = Color(0xFF1E1E1E), surfaceVariant = Color(0xFF1A1A1A),
+            primaryContainer = a.second.copy(alpha = 0.28f).compositeOver(Color.Black),
+            secondaryContainer = a.second.copy(alpha = 0.28f).compositeOver(Color.Black),
+        )
+        dark -> darkScheme(a.second)
+        else -> lightScheme(a.third)
+    }
     MaterialTheme(colorScheme = scheme, typography = if (com.wetube.app.data.Settings.isEnglish) base else typography) {
         // The interface is in Arabic, so lay it out right-to-left everywhere.
         CompositionLocalProvider(

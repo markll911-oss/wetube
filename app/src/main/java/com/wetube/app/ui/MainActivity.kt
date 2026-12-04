@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
+
 package com.wetube.app.ui
 
 import androidx.compose.material.icons.filled.Subscriptions
@@ -317,6 +319,8 @@ class MainActivity : ComponentActivity() {
                 }
                 Column(Modifier.weight(1f).fillMaxHeight()) {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
+                        androidx.compose.animation.SharedTransitionLayout {
+                        val sharedScope = this
                         androidx.compose.animation.AnimatedContent(
                             targetState = screen,
                             transitionSpec = {
@@ -326,6 +330,7 @@ class MainActivity : ComponentActivity() {
                             },
                             label = "screens",
                         ) { target ->
+                        androidx.compose.runtime.CompositionLocalProvider(LocalSharedScope provides sharedScope, LocalScreenScope provides this) {
                         when (target) {
                             Screen.Home -> HomeScreen(home, actions, ::openVideo, { stack.add(Screen.PlaylistDetail(it)) }, ::playList, ::openSettings) { stack.add(Screen.Series(it)) }
                             Screen.Downloads -> DownloadsScreen(actions, ::playList, ::openSettings)
@@ -336,6 +341,8 @@ class MainActivity : ComponentActivity() {
                             Screen.Settings -> SettingsScreen { if (stack.size > 1) stack.removeAt(stack.lastIndex) else navigateTab(Screen.Home) }
                             is Screen.Series -> SeriesScreen(target.seed, actions, { stack.removeAt(stack.lastIndex) }, ::playList)
                             is Screen.Channel -> ChannelScreen(target.url, actions, { stack.removeAt(stack.lastIndex) }, ::openVideo, ::playList)
+                        }
+                        }
                         }
                         }
                     }

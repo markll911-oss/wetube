@@ -1,5 +1,7 @@
 package com.wetube.app.ui
 
+import androidx.compose.material.icons.filled.SearchOff
+import androidx.compose.material.icons.filled.CloudOff
 import com.wetube.app.data.t
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -244,7 +246,7 @@ fun HomeScreen(state: HomeState, actions: VideoActions, onOpen: (VideoItem) -> U
                 items(12) { VideoCardSkeleton() }
             }
             state.error != null -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                EmptyHint(t("حدث خطأ: ${state.error}", "Error: ${state.error}"))
+                EmptyHint(t("حدث خطأ: ${state.error}", "Error: ${state.error}"), icon = androidx.compose.material.icons.Icons.Default.CloudOff)
                 Button(onClick = { search(state.shownQuery) }) { Text(t("إعادة المحاولة", "Try again")) }
             }
             else -> {
@@ -321,12 +323,8 @@ fun HomeScreen(state: HomeState, actions: VideoActions, onOpen: (VideoItem) -> U
                     }
                     if (!showingSearch && state.trending == null) items(8) { VideoCardSkeleton() }
                     items(list, key = { it.url }) { v -> FeedCard(v, { onOpen(v) }, actions, edgeToEdge = phone) }
-                    if (showingSearch && state.loadingMore) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                        }
-                    }
-                    if (showingSearch && list.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { EmptyHint(t("لا توجد نتائج", "No results")) }
+                    if (showingSearch && state.loadingMore) items(4) { VideoCardSkeleton() }
+                    if (showingSearch && list.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { EmptyHint(t("لا توجد نتائج", "No results"), icon = androidx.compose.material.icons.Icons.Default.SearchOff) }
                 }
             }
         }

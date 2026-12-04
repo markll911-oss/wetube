@@ -1,5 +1,7 @@
 package com.wetube.app.ui
 
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.DownloadForOffline
 import androidx.compose.material.icons.filled.Pause
 import com.wetube.app.data.t
 import androidx.compose.foundation.clickable
@@ -143,7 +145,7 @@ fun DownloadsScreen(actions: VideoActions, onPlayList: (List<VideoItem>, Int, Bo
             Text(t("الملفات محفوظة في ", "Files are saved in ") + com.wetube.app.data.Settings.describe(com.wetube.app.data.Settings.saveTree.value) + t(" وتعمل بدون إنترنت. غيّر المكان من الإعدادات.", " and work offline. Change the location in Settings."), fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
         }
-        if (items.isEmpty()) item { EmptyHint(t("لا توجد ملفات محفوظة بعد. اضغط «تحميل» على أي فيديو.", "No saved files yet. Tap \"Download\" on any video.")) }
+        if (items.isEmpty()) item { EmptyHint(t("لا توجد ملفات محفوظة بعد. اضغط «تحميل» على أي فيديو.", "No saved files yet. Tap \"Download\" on any video."), icon = androidx.compose.material.icons.Icons.Default.DownloadForOffline) }
         itemsIndexed(shown, key = { _, f -> "f" + f.id }) { i, f ->
             var confirm by remember { mutableStateOf(false) }
             VideoRow(items[i], { onPlayList(items, i, false) }, actions.withDelete { confirm = true }, trailing = {
@@ -177,7 +179,7 @@ fun PlaylistsScreen(onSettings: () -> Unit = {}, onOpen: (String) -> Unit) {
             }
         }
         if (playlists.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-            EmptyHint(t("أنشئ قائمة للأغاني أو الأفلام، ثم أضف إليها من زر ⋮ على أي فيديو.", "Create a playlist for songs or movies, then add to it from the ⋮ button on any video."))
+            EmptyHint(t("أنشئ قائمة للأغاني أو الأفلام، ثم أضف إليها من زر ⋮ على أي فيديو.", "Create a playlist for songs or movies, then add to it from the ⋮ button on any video."), icon = androidx.compose.material.icons.Icons.AutoMirrored.Filled.PlaylistAdd)
         }
         items(playlists, key = { it.id }) { p ->
             Card(
@@ -258,7 +260,7 @@ fun PlaylistDetailScreen(id: String, actions: VideoActions, onBack: () -> Unit, 
                 }) { Icon(Icons.Default.Shuffle, null); Text(t(" عشوائي", " Shuffle")) }
                 OutlinedButton(onClick = { downloadAll = true }) { Icon(Icons.Default.Download, null); Text(t(" تحميل الكل", " Download all")) }
             }
-        } else item { EmptyHint(t("القائمة فارغة", "This playlist is empty")) }
+        } else item { EmptyHint(t("القائمة فارغة", "This playlist is empty"), icon = androidx.compose.material.icons.Icons.AutoMirrored.Filled.QueueMusic) }
         itemsIndexed(p.items, key = { i, v -> "$i" + v.key }) { i, v ->
             VideoRow(v, { onPlayList(p.items, i, false) }, actions, trailing = {
                 IconButton(onClick = { LibraryStore.moveInPlaylist(id, i, i - 1) }, enabled = i > 0) { Icon(Icons.Default.KeyboardArrowUp, t("أعلى", "Up")) }

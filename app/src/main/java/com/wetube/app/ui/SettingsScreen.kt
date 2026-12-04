@@ -37,6 +37,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -141,8 +142,8 @@ fun SettingsScreen(onBack: () -> Unit = {}) {
                         Icon(Icons.Default.Palette, null, tint = MaterialTheme.colorScheme.primary)
                         Text(t("  المظهر", "  Appearance"), fontWeight = FontWeight.Bold, fontSize = 17.sp)
                     }
-                    Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(t("داكن", "Dark"), t("فاتح", "Light"), t("حسب الجهاز", "System")).forEachIndexed { i, label ->
+                    Row(Modifier.padding(top = 10.dp).horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(t("داكن", "Dark"), t("فاتح", "Light"), t("حسب الجهاز", "System"), t("أسود كامل", "Pure black")).forEachIndexed { i, label ->
                             FilterChip(selected = themeMode == i, onClick = { Settings.setTheme(ctx, i) }, label = { Text(label) })
                         }
                     }

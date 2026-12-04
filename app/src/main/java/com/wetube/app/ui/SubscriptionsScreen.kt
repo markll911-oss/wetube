@@ -1,5 +1,7 @@
 package com.wetube.app.ui
 
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -12,7 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -55,8 +57,9 @@ fun SubscriptionsScreen(actions: VideoActions, onOpen: (VideoItem) -> Unit, onSe
         feed = if (subs.isEmpty()) emptyList() else runCatching { YouTubeRepo.feed(subs) }.getOrDefault(emptyList())
     }
     val phone = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 12.dp)) {
-        item {
+    androidx.compose.foundation.lazy.grid.LazyVerticalGrid(androidx.compose.foundation.lazy.grid.GridCells.Adaptive(340.dp), Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = if (phone) 0.dp else 8.dp, end = if (phone) 0.dp else 8.dp, bottom = 12.dp)) {
+        item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(t("الاشتراكات", "Subscriptions"), fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 IconButton(onClick = { refresh++ }) { Icon(Icons.Default.Refresh, t("تحديث", "Refresh")) }
@@ -64,11 +67,11 @@ fun SubscriptionsScreen(actions: VideoActions, onOpen: (VideoItem) -> Unit, onSe
             }
         }
         if (subs.isEmpty()) {
-            item { EmptyHint(t("ما عندك اشتراكات بعد. افتح أي قناة (من يوتيوب أو Dailymotion) واضغط «اشتراك»، وتطلع آخر فيديوهاتها هنا بدون حساب.",
-                "No subscriptions yet. Open any channel (YouTube or Dailymotion) and tap \"Subscribe\"; its newest videos appear here, no account needed.")) }
-            return@LazyColumn
+            item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { EmptyHint(t("ما عندك اشتراكات بعد. افتح أي قناة (من يوتيوب أو Dailymotion) واضغط «اشتراك»، وتطلع آخر فيديوهاتها هنا بدون حساب.",
+                "No subscriptions yet. Open any channel (YouTube or Dailymotion) and tap \"Subscribe\"; its newest videos appear here, no account needed."), icon = androidx.compose.material.icons.Icons.Default.Subscriptions) }
+            return@LazyVerticalGrid
         }
-        item {
+        item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
             LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier.padding(vertical = 8.dp)) {
                 items(subs, key = { it.url }) { c ->
@@ -84,7 +87,7 @@ fun SubscriptionsScreen(actions: VideoActions, onOpen: (VideoItem) -> Unit, onSe
         }
         val f = feed
         if (f == null) items(4) { VideoCardSkeleton() }
-        else if (f.isEmpty()) item { EmptyHint(t("ما قدرنا نجيب فيديوهات الحين، جرّب «تحديث».", "Couldn't load videos right now, try Refresh.")) }
-        else items(f, key = { "s" + it.url }) { v -> FeedCard(v, { onOpen(v) }, actions, edgeToEdge = phone) }
+        else if (f.isEmpty()) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { EmptyHint(t("ما قدرنا نجيب فيديوهات الحين، جرّب «تحديث».", "Couldn't load videos right now, try Refresh."), icon = androidx.compose.material.icons.Icons.Default.CloudOff) }
+        else gridItems(f, key = { "s" + it.url }) { v -> FeedCard(v, { onOpen(v) }, actions, edgeToEdge = phone) }
     }
 }

@@ -1,5 +1,6 @@
 package com.wetube.app.ui
 
+import androidx.compose.material.icons.filled.Movie
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -98,7 +99,7 @@ fun SeriesScreen(seed: VideoItem, actions: VideoActions, onBack: () -> Unit,
         if (list == null) {
             item { Text(t("جاري جمع الحلقات…", "Collecting episodes…"), Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             items(6) { VideoCardSkeleton(Modifier.padding(8.dp)) }
-        } else if (list.isEmpty()) item { EmptyHint(t("ما لقيت حلقات لهذا المسلسل", "No episodes found")) }
+        } else if (list.isEmpty()) item { EmptyHint(t("ما لقيت حلقات لهذا المسلسل", "No episodes found"), icon = androidx.compose.material.icons.Icons.Default.Movie) }
         else itemsIndexed(list, key = { _, e -> e.second.url }) { i, (n, v) ->
             Row(Modifier.fillMaxWidth().clickable { onPlayList(videos, i, false) }.padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically) {

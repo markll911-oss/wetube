@@ -1,5 +1,6 @@
 package com.wetube.app.ui
 
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.FileDownload
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -196,9 +198,44 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun EmptyHint(text: String, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
-        Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
+fun EmptyHint(text: String, modifier: Modifier = Modifier, icon: androidx.compose.ui.graphics.vector.ImageVector? = null) {
+    if (icon == null) {
+        Box(modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
+            Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
+        }
+        return
+    }
+    Column(modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        EmptyArt(icon)
+        Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 18.dp))
+    }
+}
+
+/** A small drawn illustration for empty pages: soft glowing disc, orbiting dots and the page's icon. */
+@Composable
+fun EmptyArt(icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    val primary = MaterialTheme.colorScheme.primary
+    val second = MaterialTheme.colorScheme.secondary
+    val float = androidx.compose.animation.core.rememberInfiniteTransition(label = "empty")
+    val dy by float.animateFloat(-6f, 6f, androidx.compose.animation.core.infiniteRepeatable(
+        androidx.compose.animation.core.tween(1800), androidx.compose.animation.core.RepeatMode.Reverse), label = "dy")
+    Box(Modifier.size(170.dp), contentAlignment = Alignment.Center) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            val c = center; val r = size.minDimension / 2
+            drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(listOf(primary.copy(alpha = 0.35f), primary.copy(alpha = 0.0f)), c, r), r, c)
+            drawCircle(primary.copy(alpha = 0.18f), r * 0.55f, c)
+            drawCircle(primary.copy(alpha = 0.5f), r * 0.55f, c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx(),
+                pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 12f))))
+            drawCircle(second, 6.dp.toPx(), androidx.compose.ui.geometry.Offset(c.x + r * 0.72f, c.y - r * 0.38f))
+            drawCircle(primary, 4.dp.toPx(), androidx.compose.ui.geometry.Offset(c.x - r * 0.75f, c.y + r * 0.30f))
+            drawCircle(second.copy(alpha = 0.6f), 3.dp.toPx(), androidx.compose.ui.geometry.Offset(c.x - r * 0.35f, c.y - r * 0.78f))
+        }
+        Box(Modifier.offset(y = dy.dp).size(76.dp).clip(androidx.compose.foundation.shape.CircleShape)
+            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(primary, primary.copy(alpha = 0.7f)))),
+            contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onPrimary)
+        }
     }
 }
 
@@ -259,7 +296,7 @@ fun FeedCard(item: VideoItem, onClick: () -> Unit, actions: VideoActions?, edgeT
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .clickable(onClick = onClick),
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(shape).background(Color.Black)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).sharedVideo(item.url).clip(shape).background(Color.Black)) {
             if (item.thumbnail != null) coil.compose.AsyncImage(item.thumbnail, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
             val d = formatDuration(item.durationSec)
             if (d.isNotEmpty()) Text(

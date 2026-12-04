@@ -96,6 +96,7 @@ fun PlayerSurface(fullscreen: Boolean, onToggleFullscreen: () -> Unit, modifier:
                             androidx.media3.common.util.RepeatModeUtil.REPEAT_TOGGLE_MODE_ALL
                     )
                     controllerShowTimeoutMs = 3000
+                    com.wetube.app.player.SeekPreview(this)
                     isFocusable = true
                     isFocusableInTouchMode = true
                     // Keyboard: space = play/pause, arrows = seek, handled by PlayerView when focused.
@@ -137,6 +138,19 @@ fun PlayerSurface(fullscreen: Boolean, onToggleFullscreen: () -> Unit, modifier:
             },
             modifier = Modifier.fillMaxSize(),
         )
+        // The thumbnail stays over the player until the first frames play, so opening a video feels instant.
+        var cover by remember(state.current?.url) { mutableStateOf(true) }
+        LaunchedEffect(state.current?.url, state.isPlaying, state.buffering) {
+            if (state.isPlaying && !state.buffering) { kotlinx.coroutines.delay(250); cover = false }
+            else if (!state.buffering) { kotlinx.coroutines.delay(4000); cover = false }
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            visible = cover && !pip && !state.audioOnly && state.current?.thumbnail != null,
+            enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(400)),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            coil.compose.AsyncImage(state.current?.thumbnail, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
         if (state.error != null) {
             Text(
                 t("تعذّر التشغيل: ${state.error}", "Playback failed: ${state.error}"), color = Color.White,
@@ -198,7 +212,7 @@ fun WatchScreen(actions: VideoActions, onOpen: (VideoItem) -> Unit, fullscreen: 
     val playerSlot: @Composable (Boolean) -> Unit = { wideLayout ->
         androidx.compose.animation.Crossfade(state.audioOnly, label = "mode") { audio ->
             if (audio) MusicPlayer(colors, Modifier.fillMaxWidth())
-            else PlayerSurface(false, onToggleFullscreen, Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(if (wideLayout) 16.dp else 0.dp)))
+            else PlayerSurface(false, onToggleFullscreen, Modifier.fillMaxWidth().aspectRatio(16f / 9f).sharedVideo(cur?.url).clip(RoundedCornerShape(if (wideLayout) 16.dp else 0.dp)))
         }
     }
 
@@ -292,7 +306,7 @@ private fun LazyListScope.sidePanel(
         }
     }
     item { SectionTitle(t("فيديوهات مقترحة", "Suggested videos")) }
-    if (loading) item { Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
+    if (loading) items(4) { VideoCardSkeleton(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) }
     items(related, key = { "r" + it.url }) { v -> VideoRow(v, { onOpen(v) }, actions) }
 }
 
