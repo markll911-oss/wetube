@@ -110,9 +110,12 @@ object DownloadQueue {
 
     /** Puts the just-saved file into the playlist picked when the download started (replacing its online copy). */
     private fun addToChosenPlaylist(id: String) {
-        val pid = _jobs.value.find { it.id == id }?.playlistId ?: return
         val d = LibraryStore.downloads.value.find { it.id == id } ?: return
-        LibraryStore.addLocalToPlaylist(pid, d.toVideoItem())
+        val pid = _jobs.value.find { it.id == id }?.playlistId
+        val local = d.toVideoItem()
+        // The chosen playlist, plus every series list that holds the online copy of this episode.
+        val targets = LibraryStore.playlists.value.filter { p -> p.id == pid || (p.keep && p.items.any { it.localUri == null && it.url == d.sourceUrl }) }
+        targets.forEach { LibraryStore.addLocalToPlaylist(it.id, local) }
     }
 
     private fun save() {

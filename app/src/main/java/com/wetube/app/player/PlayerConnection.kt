@@ -52,7 +52,12 @@ object PlayerConnection {
             audioOnly = item?.mediaId?.let {
                 MediaIds.isAudioOnly(it) || (it.startsWith(MediaIds.LOCAL) && item.toVideoItem()?.localIsAudio == true)
             } ?: false,
-            error = p.playerError?.let { e -> e.cause?.message ?: e.message ?: t("خطأ في التشغيل", "Playback error") },
+            error = p.playerError?.let { e ->
+                val msg = e.cause?.message ?: e.message ?: ""
+                if (e.cause is java.net.UnknownHostException || msg.contains("host", true) || msg.contains("network", true))
+                    t("ما فيه إنترنت. هذي الحلقة مش محملة بعد، حمّلها أو اتصل بالإنترنت.", "No internet. This video isn't downloaded yet; download it or connect.")
+                else msg.ifBlank { t("خطأ في التشغيل", "Playback error") }
+            },
             index = p.currentMediaItemIndex,
             count = p.mediaItemCount,
             repeatMode = p.repeatMode,
@@ -60,24 +65,32 @@ object PlayerConnection {
         )
     }
 
+    /** Plays the downloaded copy when there is one, so saved episodes work without internet. */
+    private fun offline(v: VideoItem, audioOnly: Boolean): VideoItem {
+        if (v.isLocal || v.url.isBlank()) return v
+        val files = com.wetube.app.data.LibraryStore.downloads.value.filter { it.sourceUrl == v.url }
+        val f = files.firstOrNull { it.kind == com.wetube.app.data.DownloadKind.VIDEO && !audioOnly } ?: files.firstOrNull() ?: return v
+        return f.toVideoItem()
+    }
+
     fun play(items: List<VideoItem>, start: Int = 0, audioOnly: Boolean = false) {
         val c = _controller.value ?: return
         if (items.isEmpty()) return
-        c.setMediaItems(items.map { it.toMediaItem(audioOnly) }, start.coerceIn(0, items.lastIndex), C.TIME_UNSET)
+        c.setMediaItems(items.map { offline(it, audioOnly).toMediaItem(audioOnly) }, start.coerceIn(0, items.lastIndex), C.TIME_UNSET)
         c.prepare()
         c.play()
     }
 
     fun enqueue(item: VideoItem, audioOnly: Boolean = false) {
         val c = _controller.value ?: return
-        c.addMediaItem(item.toMediaItem(audioOnly))
+        c.addMediaItem(offline(item, audioOnly).toMediaItem(audioOnly))
         if (c.mediaItemCount == 1) { c.prepare(); c.play() }
     }
 
     fun playNext(item: VideoItem, audioOnly: Boolean = false) {
         val c = _controller.value ?: return
         if (c.mediaItemCount == 0) return enqueue(item, audioOnly)
-        c.addMediaItem(c.currentMediaItemIndex + 1, item.toMediaItem(audioOnly))
+        c.addMediaItem(c.currentMediaItemIndex + 1, offline(item, audioOnly).toMediaItem(audioOnly))
     }
 
     /** Switches the current item between video and audio-only, keeping the position. */

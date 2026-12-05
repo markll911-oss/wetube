@@ -104,6 +104,15 @@ object LibraryStore {
         }
     })
 
+    /** Points series lists at episodes that were downloaded but not linked yet (e.g. after a list was re-made). */
+    fun relinkDownloads() {
+        val files = _downloads.value.filter { it.kind == DownloadKind.VIDEO }.associateBy { it.sourceUrl }
+        val fixed = _playlists.value.map { p ->
+            if (!p.keep) p else p.copy(items = p.items.map { v -> if (v.localUri == null) files[v.url]?.toVideoItem() ?: v else v })
+        }
+        if (fixed != _playlists.value) savePlaylists(fixed)
+    }
+
     fun removeFromPlaylist(id: String, index: Int) = savePlaylists(_playlists.value.map {
         if (it.id == id && index in it.items.indices) it.copy(items = it.items.toMutableList().apply { removeAt(index) }) else it
     })

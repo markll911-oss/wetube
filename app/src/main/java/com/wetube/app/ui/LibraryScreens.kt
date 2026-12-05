@@ -79,6 +79,7 @@ fun DownloadsScreen(actions: VideoActions, onPlayList: (List<VideoItem>, Int, Bo
     val ctx = LocalContext.current
     val jobs by DownloadQueue.jobs.collectAsState()
     val files by LibraryStore.downloads.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(files.size) { LibraryStore.relinkDownloads() }
     var filter by remember { mutableStateOf(0) } // 0 all, 1 audio, 2 video
     var addAll by remember { mutableStateOf(false) }
     // A file put into a playlist lives there, not here; removing it from the playlist brings it back.
@@ -191,6 +192,7 @@ fun DownloadsScreen(actions: VideoActions, onPlayList: (List<VideoItem>, Int, Bo
 @Composable
 fun PlaylistsScreen(onSettings: () -> Unit = {}, onOpen: (String) -> Unit) {
     val playlists by LibraryStore.playlists.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(Unit) { LibraryStore.relinkDownloads() }
     var creating by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
 
