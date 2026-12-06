@@ -64,7 +64,41 @@ object YouTubeRepo {
         val videos: List<VideoItem>, val tab: org.schabi.newpipe.extractor.linkhandler.ListLinkHandler?, val next: Page?,
         /** Dailymotion channels: next page number (0 = no more). */
         val dmNext: Int = 0,
+        /** The channel's Playlists tab (each series usually has its own playlist). */
+        val playlistsTab: org.schabi.newpipe.extractor.linkhandler.ListLinkHandler? = null,
+        val handle: String = "",
     )
+
+    class PlaylistRef(val name: String, val url: String, val thumbnail: String?, val count: Long)
+
+    /** The channel's playlists, in the order the channel shows them. */
+    suspend fun channelPlaylists(tab: org.schabi.newpipe.extractor.linkhandler.ListLinkHandler): List<PlaylistRef> = withContext(Dispatchers.IO) {
+        val out = ArrayList<PlaylistRef>()
+        var info = org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo.getInfo(yt, tab)
+        fun take(items: List<InfoItem>) = items.filterIsInstance<org.schabi.newpipe.extractor.playlist.PlaylistInfoItem>()
+            .forEach { out.add(PlaylistRef(it.name, it.url, bestThumb(it.thumbnails), it.streamCount)) }
+        take(info.relatedItems)
+        var next = info.nextPage
+        var rounds = 0
+        while (next != null && rounds++ < 3) {
+            val more = runCatching { org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo.getMoreItems(yt, tab, next) }.getOrNull() ?: break
+            take(more.items); next = more.nextPage
+        }
+        out
+    }
+
+    /** A playlist's videos in its own order; [all] follows every page. */
+    suspend fun playlistVideos(url: String, all: Boolean = false): List<VideoItem> = withContext(Dispatchers.IO) {
+        val info = org.schabi.newpipe.extractor.playlist.PlaylistInfo.getInfo(yt, url)
+        val out = ArrayList(map(info.relatedItems))
+        var next = info.nextPage
+        var rounds = 0
+        while (all && next != null && rounds++ < 20) {
+            val more = runCatching { org.schabi.newpipe.extractor.playlist.PlaylistInfo.getMoreItems(yt, url, next) }.getOrNull() ?: break
+            out.addAll(map(more.items)); next = more.nextPage
+        }
+        out
+    }
 
     suspend fun channel(url: String): ChannelPage = withContext(Dispatchers.IO) {
         if (Dailymotion.isDm(url)) return@withContext Dailymotion.channel(url)
@@ -77,6 +111,8 @@ object YouTubeRepo {
             bestThumb(info.banners), info.subscriberCount, info.description,
             map(tabInfo?.relatedItems ?: emptyList()).map { it.copy(uploader = it.uploader.ifBlank { info.name }, uploaderUrl = it.uploaderUrl ?: info.url) },
             tab, tabInfo?.nextPage,
+            playlistsTab = info.tabs.firstOrNull { it.contentFilters.contains(org.schabi.newpipe.extractor.channel.tabs.ChannelTabs.PLAYLISTS) },
+            handle = runCatching { info.url.substringAfter("/@", "").substringBefore('/').let { if (it.isBlank()) "" else "@$it" } }.getOrDefault(""),
         )
     }
 

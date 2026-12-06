@@ -130,6 +130,23 @@ object Episodes {
     class Group(val name: String, val seed: VideoItem, val count: Int, val thumbnail: String?)
 
     /** Groups search results by series (every series with at least one episode in the results). */
+    /** Series in a list of videos, in the order they first appear, each with its episodes in order (1, 2, 3…). */
+    fun sections(items: List<VideoItem>): Pair<List<Pair<String, List<VideoItem>>>, List<VideoItem>> {
+        val buckets = ArrayList<Pair<List<String>, MutableList<VideoItem>>>()
+        val other = ArrayList<VideoItem>()
+        for (v in items) {
+            val k = if (number(v.title) == null) emptyList() else seriesKey(v.title)
+            if (k.isEmpty()) { other.add(v); continue }
+            val b = buckets.firstOrNull { similar(it.first, k) }
+            if (b != null) b.second.add(v) else buckets.add(k to mutableListOf(v))
+        }
+        val series = buckets.map { (_, vs) ->
+            val sorted = vs.distinctBy { number(it.title) }.sortedBy { number(it.title) ?: 0 }
+            seriesName(sorted.first().title) to sorted
+        }
+        return series to other
+    }
+
     fun groups(items: List<VideoItem>): List<Group> {
         val buckets = ArrayList<Pair<List<String>, MutableList<VideoItem>>>()
         for (v in items) {

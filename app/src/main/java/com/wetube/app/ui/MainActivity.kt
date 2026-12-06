@@ -343,7 +343,7 @@ class MainActivity : ComponentActivity() {
                             Screen.Watch -> WatchScreen(actions, ::openVideo, false) { applyFullscreen(true) }
                             Screen.Settings -> SettingsScreen { if (stack.size > 1) stack.removeAt(stack.lastIndex) else navigateTab(Screen.Home) }
                             is Screen.Series -> SeriesScreen(target.seed, actions, { popIf(target) }, ::playList)
-                            is Screen.Channel -> ChannelScreen(target.url, actions, { popIf(target) }, ::openVideo, ::playList)
+                            is Screen.Channel -> ChannelScreen(target.url, actions, { popIf(target) }, ::openVideo, ::playList) { stack.add(Screen.Series(it)) }
                         }
                         }
                         }
