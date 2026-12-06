@@ -67,7 +67,15 @@ object YouTubeRepo {
         /** The channel's Playlists tab (each series usually has its own playlist). */
         val playlistsTab: org.schabi.newpipe.extractor.linkhandler.ListLinkHandler? = null,
         val handle: String = "",
+        /** The channel's Live tab (live now and past broadcasts). */
+        val liveTab: org.schabi.newpipe.extractor.linkhandler.ListLinkHandler? = null,
     )
+
+    /** Any channel tab's videos: first page plus the next-page token. */
+    suspend fun channelTab(tab: org.schabi.newpipe.extractor.linkhandler.ListLinkHandler): Pair<List<VideoItem>, Page?> = withContext(Dispatchers.IO) {
+        val info = org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo.getInfo(yt, tab)
+        map(info.relatedItems) to info.nextPage
+    }
 
     class PlaylistRef(val name: String, val url: String, val thumbnail: String?, val count: Long)
 
@@ -112,6 +120,7 @@ object YouTubeRepo {
             map(tabInfo?.relatedItems ?: emptyList()).map { it.copy(uploader = it.uploader.ifBlank { info.name }, uploaderUrl = it.uploaderUrl ?: info.url) },
             tab, tabInfo?.nextPage,
             playlistsTab = info.tabs.firstOrNull { it.contentFilters.contains(org.schabi.newpipe.extractor.channel.tabs.ChannelTabs.PLAYLISTS) },
+            liveTab = info.tabs.firstOrNull { it.contentFilters.contains(org.schabi.newpipe.extractor.channel.tabs.ChannelTabs.LIVESTREAMS) },
             handle = runCatching { info.url.substringAfter("/@", "").substringBefore('/').let { if (it.isBlank()) "" else "@$it" } }.getOrDefault(""),
         )
     }

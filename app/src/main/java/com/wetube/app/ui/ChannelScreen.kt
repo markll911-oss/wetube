@@ -30,6 +30,8 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -96,6 +98,8 @@ fun ChannelScreen(url: String, actions: VideoActions, onBack: () -> Unit, onOpen
     var openList by remember(url) { mutableStateOf<YouTubeRepo.PlaylistRef?>(null) }
     var openVideos by remember { mutableStateOf<List<VideoItem>?>(null) }
     var descOpen by remember { mutableStateOf(false) }
+    var live by remember(url) { mutableStateOf<List<VideoItem>?>(null) }
+    var liveNext by remember(url) { mutableStateOf<org.schabi.newpipe.extractor.Page?>(null) }
 
     suspend fun more(): Boolean {
         val p = page ?: return false
@@ -114,6 +118,15 @@ fun ChannelScreen(url: String, actions: VideoActions, onBack: () -> Unit, onOpen
     }
     fun loadMore() {
         if (loadingMore) return
+        if (tab == 2) {
+            val lt = page?.liveTab ?: return; val n = liveNext ?: return
+            loadingMore = true
+            scope.launch {
+                runCatching { YouTubeRepo.channelMore(lt, n) }.onSuccess { (m, nx) -> live = ((live ?: emptyList()) + m).distinctBy { it.url }; liveNext = nx }
+                loadingMore = false
+            }
+            return
+        }
         loadingMore = true
         scope.launch { more(); loadingMore = false }
     }
@@ -147,6 +160,12 @@ fun ChannelScreen(url: String, actions: VideoActions, onBack: () -> Unit, onOpen
             loadingMore = false
         }
     }
+    LaunchedEffect(tab, page) {
+        val lt = page?.liveTab
+        if (tab != 2 || live != null) return@LaunchedEffect
+        if (lt == null) { if (page != null) live = emptyList(); return@LaunchedEffect }
+        runCatching { YouTubeRepo.channelTab(lt) }.onSuccess { live = it.first; liveNext = it.second }.onFailure { live = emptyList() }
+    }
     LaunchedEffect(openList) {
         openVideos = null
         val pl = openList ?: return@LaunchedEffect
@@ -155,7 +174,7 @@ fun ChannelScreen(url: String, actions: VideoActions, onBack: () -> Unit, onOpen
     }
     LaunchedEffect(list, tab) {
         snapshotFlow { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { last ->
-            if (tab != 0 && last >= list.layoutInfo.totalItemsCount - 5) loadMore()
+            if (tab in 1..2 && last >= list.layoutInfo.totalItemsCount - 5) loadMore()
         }
     }
 
@@ -222,7 +241,7 @@ fun ChannelScreen(url: String, actions: VideoActions, onBack: () -> Unit, onOpen
             }
             // Tabs.
             item {
-                val tabs = listOf(t("الرئيسية", "Home"), t("الفيديوهات", "Videos"), t("المسلسلات", "Shows"))
+                val tabs = listOf(t("الرئيسية", "Home"), t("الفيديوهات", "Videos"), t("مباشر", "Live"), t("المسلسلات", "Shows"))
                 Column(Modifier.padding(top = 8.dp)) {
                     LazyRow(contentPadding = PaddingValues(horizontal = 8.dp)) {
                         items(tabs.size) { i ->
@@ -265,6 +284,15 @@ fun ChannelScreen(url: String, actions: VideoActions, onBack: () -> Unit, onOpen
                     if (searching && query.isNotBlank() && shownVideos.isEmpty()) item { EmptyHint(t("ما فيه نتائج في الفيديوهات المحملة من القناة", "No matches among the loaded videos")) }
                     items(shownVideos, key = { "v" + it.url }) { v -> CompactVideoRow(v, { onOpen(v) }, actions) }
                     if (loadingMore) items(3) { CompactSkeleton() }
+                }
+                2 -> {
+                    val lv = live
+                    when {
+                        lv == null -> items(4) { CompactSkeleton() }
+                        lv.isEmpty() -> item { EmptyHint(t("ما فيه بث مباشر في هذي القناة", "No live streams on this channel"), icon = androidx.compose.material.icons.Icons.Default.LiveTv) }
+                        else -> items(lv, key = { "l" + it.url }) { v -> CompactVideoRow(v, { onOpen(v) }, actions) }
+                    }
+                    if (loadingMore) items(2) { CompactSkeleton() }
                 }
                 else -> {
                     val pls = playlists
@@ -329,6 +357,11 @@ fun CompactVideoRow(item: VideoItem, onClick: () -> Unit, actions: VideoActions?
         Box(Modifier.weight(0.45f).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
             if (item.thumbnail != null) AsyncImage(item.thumbnail, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             val d = formatDuration(item.durationSec)
+            if (d.isEmpty() && !item.isLocal) Row(Modifier.align(Alignment.BottomEnd).padding(6.dp).background(Color(0xFFCC0000), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 1.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(androidx.compose.material.icons.Icons.Default.Sensors, null, Modifier.size(12.dp), tint = Color.White)
+                Text(t(" مباشر", " LIVE"), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
             if (d.isNotEmpty()) Text(d, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium,
                 fontFamily = androidx.compose.ui.text.font.FontFamily.Default,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).background(Color(0xCC000000), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp))

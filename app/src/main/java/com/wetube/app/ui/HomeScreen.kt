@@ -101,7 +101,7 @@ private fun RowSection(title: String, items: List<VideoItem>, actions: VideoActi
 @Composable
 fun HomeScreen(state: HomeState, actions: VideoActions, onOpen: (VideoItem) -> Unit,
                onOpenPlaylist: (String) -> Unit = {}, onPlayList: (List<VideoItem>, Int, Boolean) -> Unit = { _, _, _ -> },
-               onSettings: () -> Unit = {}, onOpenSeries: (VideoItem) -> Unit = {}) {
+               onSettings: () -> Unit = {}, onOpenSeries: (VideoItem) -> Unit = {}, onOpenLive: () -> Unit = {}) {
     val playlists by LibraryStore.playlists.collectAsState()
     val subs by LibraryStore.subscriptions.collectAsState()
     val progress by LibraryStore.progress.collectAsState()
@@ -208,8 +208,7 @@ fun HomeScreen(state: HomeState, actions: VideoActions, onOpen: (VideoItem) -> U
                 t("الكل", "All") to "", t("مسلسلات", "Series") to t("مسلسل مترجم الحلقة", "drama episode"),
                 t("مسلسلات باكستانية", "Pakistani dramas") to "مسلسل باكستاني مترجم الحلقة",
                 t("أغاني", "Music") to t("اغاني", "music"), t("أفلام", "Movies") to t("فيلم كامل", "full movie"),
-                t("أخبار", "News") to t("أخبار", "news"), t("رياضة", "Sports") to t("ملخص مباراة", "match highlights"),
-                t("أطفال", "Kids") to t("كرتون اطفال", "kids cartoons"), t("ألعاب", "Gaming") to t("العاب", "gaming"),
+                t("🔴 مباشر", "🔴 Live") to "\u0000live",
             )
             androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
@@ -219,7 +218,8 @@ fun HomeScreen(state: HomeState, actions: VideoActions, onOpen: (VideoItem) -> U
                     Box(Modifier.height(32.dp).clip(RoundedCornerShape(8.dp))
                         .background(if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceContainerHighest)
                         .clickable {
-                            if (q.isEmpty()) { state.query = ""; state.shownQuery = ""; state.results = emptyList() }
+                            if (q == "\u0000live") onOpenLive()
+                            else if (q.isEmpty()) { state.query = ""; state.shownQuery = ""; state.results = emptyList() }
                             else { search(q); state.query = "" }
                         }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
                         Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium,

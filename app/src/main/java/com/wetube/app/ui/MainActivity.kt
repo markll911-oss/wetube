@@ -88,6 +88,7 @@ sealed interface Screen {
     data object Settings : Screen
     data class Channel(val url: String) : Screen
     data class Series(val seed: com.wetube.app.data.VideoItem) : Screen
+    data object Live : Screen
 }
 
 class MainActivity : ComponentActivity() {
@@ -335,13 +336,14 @@ class MainActivity : ComponentActivity() {
                         ) { target ->
                         androidx.compose.runtime.CompositionLocalProvider(LocalSharedScope provides sharedScope, LocalScreenScope provides this) {
                         when (target) {
-                            Screen.Home -> HomeScreen(home, actions, ::openVideo, { stack.add(Screen.PlaylistDetail(it)) }, ::playList, ::openSettings) { stack.add(Screen.Series(it)) }
+                            Screen.Home -> HomeScreen(home, actions, ::openVideo, { stack.add(Screen.PlaylistDetail(it)) }, ::playList, ::openSettings, { stack.add(Screen.Series(it)) }) { stack.add(Screen.Live) }
                             Screen.Downloads -> DownloadsScreen(actions, ::playList, ::openSettings) { stack.add(Screen.PlaylistDetail(it)) }
                             Screen.Subscriptions -> SubscriptionsScreen(actions, ::openVideo, ::openSettings)
                             Screen.Playlists -> PlaylistsScreen(::openSettings) { stack.add(Screen.PlaylistDetail(it)) }
                             is Screen.PlaylistDetail -> PlaylistDetailScreen(target.id, actions, { popIf(target) }, ::playList)
                             Screen.Watch -> WatchScreen(actions, ::openVideo, false) { applyFullscreen(true) }
                             Screen.Settings -> SettingsScreen { if (stack.size > 1) stack.removeAt(stack.lastIndex) else navigateTab(Screen.Home) }
+                            Screen.Live -> LiveScreen(actions, { popIf(target) }, ::openVideo)
                             is Screen.Series -> SeriesScreen(target.seed, actions, { popIf(target) }, ::playList)
                             is Screen.Channel -> ChannelScreen(target.url, actions, { popIf(target) }, ::openVideo, ::playList) { stack.add(Screen.Series(it)) }
                         }

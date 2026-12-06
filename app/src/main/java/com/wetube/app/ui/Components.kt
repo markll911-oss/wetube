@@ -297,6 +297,8 @@ fun FeedCard(item: VideoItem, onClick: () -> Unit, actions: VideoActions?, edgeT
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).sharedVideo(item.url).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
             if (item.thumbnail != null) coil.compose.AsyncImage(item.thumbnail, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
             val d = formatDuration(item.durationSec)
+            if (d.isEmpty() && !item.isLocal && item.url.isNotBlank()) Text(t("● مباشر", "● LIVE"), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).background(Color(0xFFCC0000), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 1.dp))
             if (d.isNotEmpty()) Text(
                 d, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium,
                 fontFamily = androidx.compose.ui.text.font.FontFamily.Default,
