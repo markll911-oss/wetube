@@ -1,5 +1,7 @@
 package com.wetube.app.ui
 
+import androidx.compose.foundation.border
+
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Subscriptions
 import androidx.compose.foundation.background
@@ -14,7 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -46,48 +48,69 @@ import com.wetube.app.data.VideoItem
 import com.wetube.app.data.YouTubeRepo
 import com.wetube.app.data.t
 
-/** Channels you follow (YouTube and Dailymotion, no account) and their newest videos. */
+/**
+ * Subscriptions: a row of your channels on top; the chosen channel opens below in the channel layout
+ * (Home with one section per series, Videos, Live, Shows). "All" shows the newest videos of every channel.
+ */
 @Composable
-fun SubscriptionsScreen(actions: VideoActions, onOpen: (VideoItem) -> Unit, onSettings: () -> Unit) {
+fun SubscriptionsScreen(actions: VideoActions, onOpen: (VideoItem) -> Unit, onSettings: () -> Unit,
+                        onPlayList: (List<VideoItem>, Int, Boolean) -> Unit = { _, _, _ -> }, onOpenSeries: (VideoItem) -> Unit = {}) {
     val subs by LibraryStore.subscriptions.collectAsState()
-    var feed by remember { mutableStateOf<List<VideoItem>?>(null) }
-    var refresh by remember { mutableIntStateOf(0) }
-    LaunchedEffect(subs, refresh) {
-        feed = null
-        feed = if (subs.isEmpty()) emptyList() else runCatching { YouTubeRepo.feed(subs) }.getOrDefault(emptyList())
-    }
-    val phone = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
-    androidx.compose.foundation.lazy.grid.LazyVerticalGrid(androidx.compose.foundation.lazy.grid.GridCells.Adaptive(340.dp), Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = if (phone) 0.dp else 8.dp, end = if (phone) 0.dp else 8.dp, bottom = 12.dp)) {
-        item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(t("الاشتراكات", "Subscriptions"), fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                IconButton(onClick = { refresh++ }) { Icon(Icons.Default.Refresh, t("تحديث", "Refresh")) }
-                GearButton(onSettings)
-            }
+    var selected by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val current = subs.firstOrNull { it.url == selected }?.url ?: if (selected == "") null else subs.firstOrNull()?.url
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(t("الاشتراكات", "Subscriptions"), fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            GearButton(onSettings)
         }
         if (subs.isEmpty()) {
-            item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { EmptyHint(t("ما عندك اشتراكات بعد. افتح أي قناة (من يوتيوب أو Dailymotion) واضغط «اشتراك»، وتطلع آخر فيديوهاتها هنا بدون حساب.",
-                "No subscriptions yet. Open any channel (YouTube or Dailymotion) and tap \"Subscribe\"; its newest videos appear here, no account needed."), icon = androidx.compose.material.icons.Icons.Default.Subscriptions) }
-            return@LazyVerticalGrid
+            EmptyHint(t("ما عندك اشتراكات بعد. افتح أي قناة (من يوتيوب أو Dailymotion) واضغط «اشتراك»، وتطلع هنا بنفس شكل صفحة القناة.",
+                "No subscriptions yet. Open any channel (YouTube or Dailymotion) and tap \"Subscribe\"; it shows up here as a channel page."),
+                icon = androidx.compose.material.icons.Icons.Default.Subscriptions)
+            return@Column
         }
-        item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
-            LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
-                modifier = Modifier.padding(vertical = 8.dp)) {
-                items(subs, key = { it.url }) { c ->
-                    Column(Modifier.width(72.dp).clickable { actions.onOpenChannel(c.url) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.size(60.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
-                            if (c.avatar != null) AsyncImage(c.avatar, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                            else Text(c.name.take(1).uppercase(), fontWeight = FontWeight.Bold)
-                        }
-                        Text(c.name, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+        LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(vertical = 8.dp)) {
+            item(key = "all") {
+                val on = current == null
+                Column(Modifier.width(64.dp).clickable { selected = "" }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.size(56.dp).clip(CircleShape).background(if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceContainerHighest),
+                        contentAlignment = Alignment.Center) {
+                        Text(t("الكل", "All"), fontWeight = FontWeight.Bold, color = if (on) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface)
                     }
+                    Text(t("الكل", "All"), fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp),
+                        fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
+                }
+            }
+            items(subs, key = { it.url }) { c ->
+                val on = c.url == current
+                Column(Modifier.width(64.dp).clickable { selected = c.url }, horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.size(56.dp).clip(CircleShape)
+                        .then(if (on) Modifier.border(3.dp, MaterialTheme.colorScheme.primary, CircleShape) else Modifier)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest), contentAlignment = Alignment.Center) {
+                        if (c.avatar != null) AsyncImage(c.avatar, null, Modifier.fillMaxSize().padding(if (on) 3.dp else 0.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+                        else Text(c.name.take(1).uppercase(), fontWeight = FontWeight.Bold)
+                    }
+                    Text(c.name, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp),
+                        fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
                 }
             }
         }
-        val f = feed
+        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        if (current != null) androidx.compose.runtime.key(current) {
+            ChannelScreen(current, actions, {}, onOpen, onPlayList, onOpenSeries, embedded = true)
+        } else AllFeed(subs, actions, onOpen)
+    }
+}
+
+@Composable
+private fun AllFeed(subs: List<com.wetube.app.data.Channel>, actions: VideoActions, onOpen: (VideoItem) -> Unit) {
+    var feed by remember { mutableStateOf<List<VideoItem>?>(null) }
+    LaunchedEffect(subs) { feed = null; feed = runCatching { YouTubeRepo.feed(subs) }.getOrDefault(emptyList()) }
+    val f = feed
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 12.dp)) {
         if (f == null) items(4) { VideoCardSkeleton() }
-        else if (f.isEmpty()) item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) { EmptyHint(t("ما قدرنا نجيب فيديوهات الحين، جرّب «تحديث».", "Couldn't load videos right now, try Refresh."), icon = androidx.compose.material.icons.Icons.Default.CloudOff) }
-        else gridItems(f, key = { "s" + it.url }) { v -> FeedCard(v, { onOpen(v) }, actions, edgeToEdge = phone) }
+        else if (f.isEmpty()) item { EmptyHint(t("ما قدرنا نجيب فيديوهات الحين.", "Couldn't load videos right now."), icon = androidx.compose.material.icons.Icons.Default.CloudOff) }
+        else items(f, key = { "s" + it.url }) { v -> CompactVideoRow(v, { onOpen(v) }, actions) }
     }
 }

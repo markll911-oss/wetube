@@ -79,7 +79,7 @@ private fun subs(n: Long): String = when {
 /** Channel page laid out like a video site: top bar, tabs, and on Home one section per series. */
 @Composable
 fun ChannelScreen(url: String, actions: VideoActions, onBack: () -> Unit, onOpen: (VideoItem) -> Unit,
-                  onPlayList: (List<VideoItem>, Int, Boolean) -> Unit, onOpenSeries: (VideoItem) -> Unit = {}) {
+                  onPlayList: (List<VideoItem>, Int, Boolean) -> Unit, onOpenSeries: (VideoItem) -> Unit = {}, embedded: Boolean = false) {
     val scope = rememberCoroutineScope()
     var page by remember(url) { mutableStateOf<YouTubeRepo.ChannelPage?>(null) }
     var videos by remember(url) { mutableStateOf<List<VideoItem>>(emptyList()) }
@@ -185,7 +185,8 @@ fun ChannelScreen(url: String, actions: VideoActions, onBack: () -> Unit, onOpen
     Column(Modifier.fillMaxSize()) {
         // Top bar: back, channel name (or search field), search.
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { if (openList != null) openList = null else if (searching) { searching = false; query = "" } else onBack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, t("رجوع", "Back")) }
+            if (!embedded || openList != null || searching)
+                IconButton(onClick = { if (openList != null) openList = null else if (searching) { searching = false; query = "" } else onBack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, t("رجوع", "Back")) }
             if (searching) OutlinedTextField(query, { query = it; tab = 1 }, singleLine = true, shape = RoundedCornerShape(24.dp),
                 placeholder = { Text(t("ابحث في القناة", "Search this channel")) }, modifier = Modifier.weight(1f).height(52.dp),
                 trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Default.Clear, null) } })
