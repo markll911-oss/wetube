@@ -113,6 +113,11 @@ object LibraryStore {
         if (fixed != _playlists.value) savePlaylists(fixed)
     }
 
+    fun unlinkLocal(uri: String, online: VideoItem) = savePlaylists(_playlists.value.map { p ->
+        if (p.items.none { it.localUri == uri }) p
+        else p.copy(items = p.items.mapNotNull { if (it.localUri == uri) online.takeIf { o -> o.url.isNotBlank() } else it })
+    })
+
     fun removeFromPlaylist(id: String, index: Int) = savePlaylists(_playlists.value.map {
         if (it.id == id && index in it.items.indices) it.copy(items = it.items.toMutableList().apply { removeAt(index) }) else it
     })

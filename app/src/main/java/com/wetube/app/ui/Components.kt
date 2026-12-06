@@ -288,22 +288,20 @@ fun shortAge(item: VideoItem): String {
  */
 @Composable
 fun FeedCard(item: VideoItem, onClick: () -> Unit, actions: VideoActions?, edgeToEdge: Boolean, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(if (edgeToEdge) 0.dp else 16.dp)
+    val shape = RoundedCornerShape(if (edgeToEdge) 0.dp else 12.dp)
     Column(
-        modifier.fillMaxWidth().padding(bottom = 14.dp)
-            .then(if (edgeToEdge) Modifier else Modifier.padding(horizontal = 6.dp))
-            .clip(RoundedCornerShape(if (edgeToEdge) 0.dp else 18.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+        modifier.fillMaxWidth().padding(bottom = 18.dp)
+            .then(if (edgeToEdge) Modifier else Modifier.padding(horizontal = 8.dp))
             .clickable(onClick = onClick),
     ) {
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).sharedVideo(item.url).clip(shape).background(Color.Black)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).sharedVideo(item.url).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
             if (item.thumbnail != null) coil.compose.AsyncImage(item.thumbnail, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
             val d = formatDuration(item.durationSec)
             if (d.isNotEmpty()) Text(
-                d, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                d, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium,
                 fontFamily = androidx.compose.ui.text.font.FontFamily.Default,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
-                    .background(Color(0xCC000000), RoundedCornerShape(12.dp)).padding(horizontal = 8.dp, vertical = 2.dp),
+                    .background(Color(0xCC000000), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
             )
             val progressMap by com.wetube.app.data.LibraryStore.progress.collectAsState()
             val watched = progressMap[item.key]
@@ -312,33 +310,26 @@ fun FeedCard(item: VideoItem, onClick: () -> Unit, actions: VideoActions?, edgeT
                 Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(watched).height(3.dp).background(MaterialTheme.colorScheme.primary))
             }
         }
-        Text(
-            item.title, maxLines = 2, overflow = TextOverflow.Ellipsis,
-            fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.Medium,
-            fontFamily = androidx.compose.ui.text.font.FontFamily.Default,
-            modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp),
-        )
-        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Avatar on the side, then title and "channel · views · age", then the menu.
+        Row(Modifier.fillMaxWidth().padding(start = if (edgeToEdge) 12.dp else 0.dp, end = 0.dp, top = 10.dp), verticalAlignment = Alignment.Top) {
             Box(
-                Modifier.size(42.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer)
+                Modifier.size(36.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                     .clickable(enabled = item.uploaderUrl != null && actions != null) { item.uploaderUrl?.let { actions?.onOpenChannel?.invoke(it) } },
                 contentAlignment = Alignment.Center,
             ) {
                 if (item.uploaderAvatar != null) coil.compose.AsyncImage(item.uploaderAvatar, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                else Text(item.uploader.take(1).uppercase(), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                else Text(item.uploader.take(1).uppercase(), fontWeight = FontWeight.Bold)
             }
-            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                if (item.uploader.isNotBlank()) Text(item.uploader, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp,
-                    fontFamily = androidx.compose.ui.text.font.FontFamily.Default, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                val meta = listOf(if (com.wetube.app.data.Dailymotion.isDm(item.url)) "Dailymotion" else "", compactViews(item.viewCount).let { if (it.isEmpty()) "" else "▷ $it" }, shortAge(item)).filter { it.isNotBlank() }.joinToString("   ")
-                if (meta.isNotBlank()) Text(meta, maxLines = 1, fontSize = 14.sp,
-                    fontFamily = androidx.compose.ui.text.font.FontFamily.Default, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(item.title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
+                val meta = listOf(item.uploader, if (com.wetube.app.data.Dailymotion.isDm(item.url)) "Dailymotion" else "",
+                    compactViews(item.viewCount).let { if (it.isEmpty()) "" else t("$it مشاهدة", "$it views") }, shortAge(item))
+                    .filter { it.isNotBlank() }.joinToString(" · ")
+                if (meta.isNotBlank()) Text(meta, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, lineHeight = 17.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
             }
-            if (actions != null) {
-                IconButton(onClick = { actions.onAddToPlaylist(item) }) { Icon(Icons.Outlined.BookmarkBorder, t("حفظ", "Save")) }
-                MoreMenu(item, actions)
-            }
+            if (actions != null) MoreMenu(item, actions)
         }
     }
 }

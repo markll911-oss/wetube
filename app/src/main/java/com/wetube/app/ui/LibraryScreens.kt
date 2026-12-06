@@ -82,6 +82,9 @@ fun DownloadsScreen(actions: VideoActions, onPlayList: (List<VideoItem>, Int, Bo
     androidx.compose.runtime.LaunchedEffect(files.size) { LibraryStore.relinkDownloads() }
     var filter by remember { mutableStateOf(0) } // 0 all, 1 audio, 2 video
     var addAll by remember { mutableStateOf(false) }
+    var cleanAsk by remember { mutableStateOf(false) }
+    val progressMap by LibraryStore.progress.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(Unit) { DownloadQueue.cleanWatched(ctx) }
     // A file put into a playlist lives there, not here; removing it from the playlist brings it back.
     val playlists by LibraryStore.playlists.collectAsState()
     val inLists = remember(playlists) { playlists.filterNot { it.keep }.flatMap { p -> p.items.mapNotNull { it.localUri } }.toSet() }
@@ -135,6 +138,33 @@ fun DownloadsScreen(actions: VideoActions, onPlayList: (List<VideoItem>, Int, Bo
                             else -> {}
                         }
                     }
+                }
+            }
+        }
+        // Storage: how much the downloads take, free space, and clearing finished episodes.
+        if (files.isNotEmpty()) item {
+            val total = files.sumOf { it.sizeBytes }
+            val free = remember(files.size) { runCatching { (ctx.getExternalFilesDir(null) ?: ctx.filesDir).usableSpace }.getOrDefault(0L) }
+            val watched = remember(files, progressMap) { DownloadQueue.watchedFiles() }
+            Card(Modifier.fillMaxWidth().padding(vertical = 6.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+                Column(Modifier.padding(14.dp)) {
+                    Text(t("المساحة", "Storage"), fontWeight = FontWeight.Bold)
+                    Text(t("التحميلات: ${formatSize(total)} (${files.size} ملف) · الباقي في الجهاز: ${formatSize(free)}",
+                        "Downloads: ${formatSize(total)} (${files.size} files) · Free on device: ${formatSize(free)}"), fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (total + free > 0) LinearProgressIndicator(progress = { (total.toFloat() / (total + free)).coerceIn(0.02f, 1f) },
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
+                    if (watched.isNotEmpty()) OutlinedButton(onClick = { cleanAsk = true }) {
+                        Icon(Icons.Default.Delete, null); Text(t(" حذف اللي خلصت مشاهدته (${watched.size}، ${formatSize(watched.sumOf { it.sizeBytes })})",
+                            " Delete watched (${watched.size}, ${formatSize(watched.sumOf { it.sizeBytes })})"))
+                    }
+                    if (cleanAsk) AlertDialog(
+                        onDismissRequest = { cleanAsk = false },
+                        title = { Text(t("حذف ${watched.size} ملف شفتها للآخر؟", "Delete ${watched.size} files you finished?")) },
+                        text = { Text(t("تبقى في قوائمك وتقدر تشغلها من النت.", "They stay in your playlists and can play online.")) },
+                        confirmButton = { TextButton(onClick = { cleanAsk = false; watched.forEach { DownloadQueue.deleteFile(ctx, it) } }) { Text(t("حذف", "Delete")) } },
+                        dismissButton = { TextButton(onClick = { cleanAsk = false }) { Text(t("إلغاء", "Cancel")) } },
+                    )
                 }
             }
         }

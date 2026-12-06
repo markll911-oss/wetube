@@ -1,5 +1,7 @@
 package com.wetube.app.ui
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.background
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.CloudOff
 import com.wetube.app.data.t
@@ -199,6 +201,32 @@ fun HomeScreen(state: HomeState, actions: VideoActions, onOpen: (VideoItem) -> U
                 else searchOpen = true
             }) { Icon(if (showSearch) Icons.Default.Clear else Icons.Default.Search, t("بحث", "Search"), Modifier.size(26.dp)) }
             GearButton(onSettings)
+        }
+        // Topic chips, like a video site's home page.
+        if (!searchOpen) {
+            val topics = listOf(
+                t("الكل", "All") to "", t("مسلسلات", "Series") to t("مسلسل مترجم الحلقة", "drama episode"),
+                t("مسلسلات باكستانية", "Pakistani dramas") to "مسلسل باكستاني مترجم الحلقة",
+                t("أغاني", "Music") to t("اغاني", "music"), t("أفلام", "Movies") to t("فيلم كامل", "full movie"),
+                t("أخبار", "News") to t("أخبار", "news"), t("رياضة", "Sports") to t("ملخص مباراة", "match highlights"),
+                t("أطفال", "Kids") to t("كرتون اطفال", "kids cartoons"), t("ألعاب", "Gaming") to t("العاب", "gaming"),
+            )
+            androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                items(topics.size) { i ->
+                    val (label, q) = topics[i]
+                    val selected = if (q.isEmpty()) state.shownQuery.isEmpty() else state.shownQuery == q
+                    Box(Modifier.height(32.dp).clip(RoundedCornerShape(8.dp))
+                        .background(if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .clickable {
+                            if (q.isEmpty()) { state.query = ""; state.shownQuery = ""; state.results = emptyList() }
+                            else { search(q); state.query = "" }
+                        }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                        Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                            color = if (selected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+            }
         }
         LaunchedEffect(searchOpen) { if (searchOpen) runCatching { searchFocus.requestFocus() } }
         androidx.compose.runtime.DisposableEffect(Unit) { onDispose { KeyShortcuts.typing = false } }

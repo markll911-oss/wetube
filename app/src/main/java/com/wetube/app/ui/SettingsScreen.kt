@@ -203,6 +203,24 @@ fun SettingsScreen(onBack: () -> Unit = {}) {
                     }
                 }
             }
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(t("الإنترنت الضعيف والتحميل", "Weak internet and downloads"), fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    FlagRow(Settings.dataSaver, t("توفير البيانات", "Data saver"),
+                        t("فيديو بجودة 240p وصور مصغرة صغيرة. الجودة التلقائية تنزل لحالها لما يضعف النت.", "240p video and small thumbnails. Auto quality already drops when the connection weakens.")) {
+                        com.wetube.app.player.PlayerConnection.applyDataSaver()
+                    }
+                    FlagRow(Settings.wifiOnly, t("التحميل على الواي فاي بس", "Download on Wi-Fi only"),
+                        t("التحميلات تنتظر لين تتصل بواي فاي.", "Downloads wait until you're on Wi-Fi."))
+                    FlagRow(Settings.nightOnly, t("التحميل بالليل", "Download at night"),
+                        t("التحميلات تبدأ من 12 بالليل لين 6 الصبح. خل التطبيق مفتوح أو بالخلفية.", "Downloads run from midnight to 6 AM. Keep the app open or in the background."))
+                    FlagRow(Settings.subsWithDownloads, t("حمّل الترجمة مع الفيديو", "Save subtitles with videos"),
+                        t("العربي أولاً، وتشتغل بدون إنترنت.", "Arabic first; works offline."))
+                    FlagRow(Settings.autoDeleteWatched, t("احذف الحلقات اللي خلصت مشاهدتها", "Delete episodes after watching"),
+                        t("يوفر المساحة. الحلقة تبقى في القائمة وتشتغل من النت.", "Saves space. The episode stays in its playlist and plays online."))
+                }
+            }
             val sponsor by Settings.sponsorBlock.collectAsState()
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                 modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
@@ -268,5 +286,19 @@ fun SettingsScreen(onBack: () -> Unit = {}) {
                 }
             }
         }
+    }
+}
+
+
+@Composable
+private fun FlagRow(flag: Settings.Flag, title: String, sub: String, after: () -> Unit = {}) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val on by flag.state.collectAsState()
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Text(sub, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        androidx.compose.material3.Switch(checked = on, onCheckedChange = { flag.set(ctx, it); after() })
     }
 }

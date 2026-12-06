@@ -42,6 +42,7 @@ object YouTubeRepo {
     fun bestThumb(images: List<Image>?): String? {
         if (images.isNullOrEmpty()) return null
         val sized = images.filter { it.height > 0 }
+        if (Settings.dataSaver.value) return (sized.minByOrNull { it.height } ?: images.first()).url
         return (sized.filter { it.height in 180..720 }.maxByOrNull { it.height }
             ?: sized.maxByOrNull { it.height } ?: images.last()).url
     }

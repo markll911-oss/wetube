@@ -92,6 +92,11 @@ object DownloadQueue {
         ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java))
     }
 
+    /** Shows why queued downloads are waiting (Wi-Fi only / night only). */
+    internal fun setWaiting(why: String) = synchronized(this) {
+        _jobs.value = _jobs.value.map { if (it.state == JobState.QUEUED) it.copy(stage = why) else it }
+    }
+
     internal fun nextQueued(): DownloadJob? = _jobs.value.firstOrNull { it.state == JobState.QUEUED }
 
     internal fun update(id: String, f: (DownloadJob) -> DownloadJob) = synchronized(this) {
@@ -254,6 +259,8 @@ object DownloadQueue {
             progress(0.98f, t("حفظ الملف", "Saving file"))
             val (file, mime) = result
             val uri = publish(context, file, mime)
+            if (job.kind == DownloadKind.VIDEO && com.wetube.app.data.Settings.subsWithDownloads.value)
+                runCatching { com.wetube.app.data.OfflineSubs.save(info, job.item.url) }
             LibraryStore.addDownload(
                 DownloadedFile(
                     id = id, title = title, uploader = info.uploaderName ?: "",
@@ -662,5 +669,23 @@ object DownloadQueue {
     fun deleteFile(context: Context, d: DownloadedFile) {
         deleteUri(context, Uri.parse(d.uri))
         LibraryStore.removeDownload(d.id)
+        com.wetube.app.data.OfflineSubs.delete(d.sourceUrl)
+        // Playlists keep the episode, pointing back to its online copy.
+        LibraryStore.unlinkLocal(d.uri, d.toVideoItem().copy(localUri = null, localIsAudio = false))
+    }
+
+    /** Files watched to the end (except the one playing now). */
+    fun watchedFiles(): List<DownloadedFile> {
+        val pr = LibraryStore.progress.value
+        val playing = com.wetube.app.player.PlayerConnection.state.value.current?.localUri
+        return LibraryStore.downloads.value.filter { (pr[it.uri] ?: 0f) >= 0.99f && it.uri != playing }
+    }
+
+    /** Settings "auto delete watched": frees space by removing finished episodes. */
+    fun cleanWatched(context: Context): Int {
+        if (!com.wetube.app.data.Settings.autoDeleteWatched.value) return 0
+        val w = watchedFiles()
+        w.forEach { runCatching { deleteFile(context, it) } }
+        return w.size
     }
 }

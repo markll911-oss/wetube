@@ -37,7 +37,18 @@ object PlayerConnection {
             })
             _controller.value = c
             refresh(c)
+            applyDataSaver()
         }, ContextCompat.getMainExecutor(app))
+    }
+
+    /** Data saver: never pick more than 240p (the player still adapts below that on a weak connection). */
+    fun applyDataSaver() {
+        val c = _controller.value ?: return
+        val on = com.wetube.app.data.Settings.dataSaver.value
+        c.trackSelectionParameters = c.trackSelectionParameters.buildUpon()
+            .setMaxVideoSize(if (on) 426 else Int.MAX_VALUE, if (on) 240 else Int.MAX_VALUE)
+            .setMaxVideoBitrate(if (on) 400_000 else Int.MAX_VALUE)
+            .build()
     }
 
     private fun refresh(p: Player) {

@@ -69,6 +69,28 @@ object Settings {
         _sponsorBlock.value = on
     }
 
+    /** On/off options stored by name. */
+    class Flag(val key: String, default: Boolean) {
+        internal val flow = MutableStateFlow(default)
+        val value get() = flow.value
+        val state: StateFlow<Boolean> get() = flow
+        internal val def = default
+        fun set(context: Context, on: Boolean) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(key, on).apply(); flow.value = on
+        }
+    }
+    /** Lowest video quality (240p) and small thumbnails, for weak or costly internet. */
+    val dataSaver = Flag("data_saver", false)
+    /** Downloads wait for Wi-Fi. */
+    val wifiOnly = Flag("dl_wifi_only", false)
+    /** Downloads run only at night (midnight to 6 AM). */
+    val nightOnly = Flag("dl_night_only", false)
+    /** Delete downloaded episodes after they are watched to the end. */
+    val autoDeleteWatched = Flag("auto_delete_watched", false)
+    /** Save subtitles with downloaded videos so they work offline. */
+    val subsWithDownloads = Flag("subs_with_downloads", true)
+    private val flags = listOf(dataSaver, wifiOnly, nightOnly, autoDeleteWatched, subsWithDownloads)
+
     private val _mp3Kbps = MutableStateFlow(192)
     val mp3Kbps: StateFlow<Int> = _mp3Kbps
 
@@ -84,6 +106,7 @@ object Settings {
         _accent.value = p.getInt(KEY_ACCENT, 0)
         _autoUpdate.value = p.getBoolean(KEY_AUTO_UPDATE, true)
         _sponsorBlock.value = p.getBoolean(KEY_SPONSOR, true)
+        flags.forEach { it.flow.value = p.getBoolean(it.key, it.def) }
     }
 
     fun setSaveTree(context: Context, uri: Uri?) {

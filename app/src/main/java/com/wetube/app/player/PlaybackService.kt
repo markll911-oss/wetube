@@ -49,7 +49,7 @@ class PlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .setLoadControl(
-                DefaultLoadControl.Builder().setBufferDurationsMs(15_000, 60_000, 1_500, 3_000).build()
+                DefaultLoadControl.Builder().setBufferDurationsMs(30_000, 150_000, 2_000, 4_000).build()
             )
             .setSeekBackIncrementMs(10_000)
             .setSeekForwardIncrementMs(10_000)
@@ -141,6 +141,8 @@ class PlaybackService : MediaSessionService() {
                     mediaItems: MutableList<MediaItem>,
                 ): ListenableFuture<MutableList<MediaItem>> = Futures.immediateFuture(
                     mediaItems.map { mi ->
+                        // Downloaded files: rebuild so saved subtitles come along.
+                        if (mi.mediaId.startsWith(MediaIds.LOCAL)) mi.toVideoItem()?.toMediaItem(false)?.let { return@map it }
                         val uri = mi.requestMetadata.mediaUri ?: android.net.Uri.parse("wetube://stream")
                         mi.buildUpon().setUri(uri).build()
                     }.toMutableList()

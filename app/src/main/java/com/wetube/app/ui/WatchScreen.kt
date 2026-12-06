@@ -313,33 +313,67 @@ private fun LazyListScope.sidePanel(
 @Composable
 private fun InfoBlock(item: VideoItem?, audioOnly: Boolean, repeatMode: Int, shuffle: Boolean, actions: VideoActions, controller: Player?, onToggleFullscreen: () -> Unit, accent: Color) {
     if (item == null) return
-    Column(Modifier.padding(vertical = 12.dp)) {
-        Text(item.title, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        if (item.uploader.isNotBlank()) Text(
-            item.uploader + if (item.uploaderUrl != null) "  ›" else "",
-            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp,
-            modifier = Modifier.clickable(enabled = item.uploaderUrl != null) { item.uploaderUrl?.let(actions.onOpenChannel) },
-        )
-        Row(Modifier.padding(top = 12.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (!item.isLocal) {
-                androidx.compose.material3.Button(onClick = { actions.onDownload(item) }, modifier = Modifier.weight(1f).height(48.dp),
-                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color(0xFF101418))) {
-                    Icon(Icons.Default.Download, null, Modifier.size(20.dp))
-                    Text(t("  تحميل", "  Download"), fontWeight = FontWeight.Bold, maxLines = 1)
+    val subsList by com.wetube.app.data.LibraryStore.subscriptions.collectAsState()
+    Column(Modifier.padding(vertical = 10.dp)) {
+        Text(item.title, fontSize = 18.sp, fontWeight = FontWeight.Bold, lineHeight = 24.sp)
+        val meta = listOf(compactViews(item.viewCount).let { if (it.isEmpty()) "" else t("$it مشاهدة", "$it views") }, shortAge(item),
+            if (com.wetube.app.data.Dailymotion.isDm(item.url)) "Dailymotion" else "").filter { it.isNotBlank() }.joinToString("  ·  ")
+        if (meta.isNotBlank()) Text(meta, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+        // Channel row: avatar, name, subscribe.
+        if (item.uploader.isNotBlank()) Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).clickable(enabled = item.uploaderUrl != null) { item.uploaderUrl?.let(actions.onOpenChannel) },
+                verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    contentAlignment = Alignment.Center) {
+                    if (item.uploaderAvatar != null) coil.compose.AsyncImage(item.uploaderAvatar, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    else Text(item.uploader.take(1).uppercase(), fontWeight = FontWeight.Bold)
                 }
-            } else Spacer(Modifier.weight(1f))
-            val ctx = androidx.compose.ui.platform.LocalContext.current
-            RoundAction(Icons.AutoMirrored.Filled.PlaylistAdd, t("حفظ", "Save")) { actions.onAddToPlaylist(item) }
-            if (!item.isLocal && item.url.isNotBlank()) RoundAction(Icons.Default.Share, t("مشاركة", "Share")) {
+                Text(item.uploader, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 10.dp))
+            }
+            val u = item.uploaderUrl
+            if (u != null) {
+                val ch = com.wetube.app.data.Channel(u, item.uploader, item.uploaderAvatar)
+                val subscribed = subsList.any { it.url == u }
+                if (subscribed) androidx.compose.material3.FilledTonalButton(onClick = { com.wetube.app.data.LibraryStore.toggleSubscription(ch) }) { Text(t("مشترك", "Subscribed")) }
+                else androidx.compose.material3.Button(onClick = { com.wetube.app.data.LibraryStore.toggleSubscription(ch) },
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.onSurface, contentColor = MaterialTheme.colorScheme.surface)) {
+                    Text(t("اشتراك", "Subscribe"), fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        // Action pills, scrolling sideways like a video site.
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        Row(Modifier.padding(top = 12.dp).fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!item.isLocal) Pill(Icons.Default.Download, t("تحميل", "Download"), highlight = accent) { actions.onDownload(item) }
+            Pill(Icons.AutoMirrored.Filled.PlaylistAdd, t("حفظ", "Save")) { actions.onAddToPlaylist(item) }
+            if (!item.isLocal && item.url.isNotBlank()) Pill(Icons.Default.Share, t("مشاركة", "Share")) {
                 val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
                     .putExtra(android.content.Intent.EXTRA_SUBJECT, item.title)
                     .putExtra(android.content.Intent.EXTRA_TEXT, item.url)
                 ctx.startActivity(android.content.Intent.createChooser(send, t("مشاركة", "Share")))
             }
-            WatchMoreMenu(item, audioOnly, actions, controller, onToggleFullscreen)
+            if (!item.isLocal) Pill(Icons.Default.Headphones, if (audioOnly) t("عرض الفيديو", "Show video") else t("صوت فقط", "Audio only")) { PlayerConnection.setAudioOnly(!audioOnly) }
+            Box(Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+                WatchMoreMenu(item, audioOnly, actions, controller, onToggleFullscreen)
+            }
         }
-        if (audioOnly) Text(t("🎧 وضع الصوت فقط", "🎧 Audio-only mode"), fontSize = 13.sp, color = accent,
-            modifier = Modifier.padding(top = 6.dp).clickable { PlayerConnection.setAudioOnly(false) })
+    }
+}
+
+/** A rounded action button with icon and text. */
+@Composable
+private fun Pill(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, highlight: Color? = null, onClick: () -> Unit) {
+    Row(
+        Modifier.height(36.dp).clip(RoundedCornerShape(50))
+            .background(highlight ?: MaterialTheme.colorScheme.surfaceContainerHighest)
+            .clickable(onClick = onClick).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val c = if (highlight != null) Color(0xFF0F0F0F) else MaterialTheme.colorScheme.onSurface
+        Icon(icon, null, Modifier.size(18.dp), tint = c)
+        Text("  $label", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = c, maxLines = 1)
     }
 }
 

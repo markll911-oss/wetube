@@ -46,8 +46,17 @@ class DownloadService : Service() {
                     }
                 }
                 while (true) {
-                    val job = DownloadQueue.nextQueued() ?: break
-                    DownloadQueue.run(this@DownloadService, job)
+                    DownloadQueue.nextQueued() ?: break
+                    // Wi-Fi only / night only: wait here (the queue stays) until the rule is met.
+                    var why = blockedReason()
+                    while (why != null && DownloadQueue.nextQueued() != null) {
+                        runCatching { NotificationManagerCompat.from(this@DownloadService).notify(NOTIF_ID, build(t("التحميل ينتظر", "Downloads waiting"), why, 0f)) }
+                        DownloadQueue.setWaiting(why)
+                        kotlinx.coroutines.delay(30_000)
+                        why = blockedReason()
+                    }
+                    val next = DownloadQueue.nextQueued() ?: break
+                    DownloadQueue.run(this@DownloadService, next)
                 }
                 notifier.cancel()
                 ServiceCompat.stopForeground(this@DownloadService, ServiceCompat.STOP_FOREGROUND_REMOVE)
@@ -71,6 +80,22 @@ class DownloadService : Service() {
             .setContentIntent(open)
             .setProgress(100, (progress * 100).toInt(), progress <= 0f)
             .build()
+    }
+
+    private fun blockedReason(): String? {
+        val s = com.wetube.app.data.Settings
+        if (s.wifiOnly.value) {
+            val cm = getSystemService(android.net.ConnectivityManager::class.java)
+            val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
+            val wifi = caps != null && (caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) ||
+                caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET))
+            if (!wifi) return t("ينتظر الواي فاي", "Waiting for Wi-Fi")
+        }
+        if (s.nightOnly.value) {
+            val h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+            if (h >= 6) return t("يبدأ بالليل (12 إلى 6 الصبح)", "Starts at night (12 to 6 AM)")
+        }
+        return null
     }
 
     override fun onDestroy() {

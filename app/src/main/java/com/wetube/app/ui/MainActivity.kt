@@ -355,12 +355,9 @@ class MainActivity : ComponentActivity() {
                         exit = androidx.compose.animation.slideOutVertically { it } + androidx.compose.animation.fadeOut(),
                     ) { MiniPlayer { stack.add(Screen.Watch) } }
                     if (!wide) {
+                        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                         Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)
-                                .shadow(10.dp, RoundedCornerShape(30.dp))
-                                .clip(RoundedCornerShape(30.dp))
-                                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f))
-                                .padding(vertical = 6.dp, horizontal = 6.dp),
+                            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(top = 4.dp, bottom = 2.dp),
                             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly,
                         ) {
                             TabItems(tab, screen, playerState.hasItems, rail = false)
@@ -419,15 +416,18 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun BottomItem(selected: Boolean, onClick: () -> Unit, icon: androidx.compose.ui.graphics.vector.ImageVector, label: String) {
-        val bg by androidx.compose.animation.animateColorAsState(
-            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else androidx.compose.ui.graphics.Color.Transparent, label = "tabbg")
-        val w by androidx.compose.animation.core.animateDpAsState(if (selected) 64.dp else 48.dp, label = "tabw")
-        Box(
-            Modifier.width(w).height(44.dp).clip(RoundedCornerShape(22.dp)).background(bg).clickable(onClick = onClick)
+        val c = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+        Column(
+            Modifier.width(76.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 4.dp)
                 .semantics { contentDescription = label },
-            contentAlignment = Alignment.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(icon, null, Modifier.size(26.dp), tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+            Box(Modifier.size(width = 52.dp, height = 28.dp).clip(RoundedCornerShape(14.dp))
+                .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else androidx.compose.ui.graphics.Color.Transparent),
+                contentAlignment = Alignment.Center) {
+                Icon(icon, null, Modifier.size(24.dp), tint = if (selected) MaterialTheme.colorScheme.primary else c)
+            }
+            Text(label, fontSize = 11.sp, maxLines = 1, color = c, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
         }
     }
 
