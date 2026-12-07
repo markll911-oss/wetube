@@ -141,7 +141,7 @@ class PlaybackService : MediaSessionService() {
                     mediaItems: MutableList<MediaItem>,
                 ): ListenableFuture<MutableList<MediaItem>> = Futures.immediateFuture(
                     mediaItems.map { mi ->
-                        // Downloaded files: rebuild so saved subtitles come along.
+                        // Downloaded files: rebuild from the saved item (subtitles are added by the source factory).
                         if (mi.mediaId.startsWith(MediaIds.LOCAL)) mi.toVideoItem()?.toMediaItem(false)?.let { return@map it }
                         val uri = mi.requestMetadata.mediaUri ?: android.net.Uri.parse("wetube://stream")
                         mi.buildUpon().setUri(uri).build()

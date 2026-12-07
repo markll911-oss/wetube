@@ -125,6 +125,8 @@ fun PlayerSurface(fullscreen: Boolean, onToggleFullscreen: () -> Unit, modifier:
             },
             update = { view ->
                 if (view.player !== controller) view.player = controller
+                // Paused, ended or failed: keep the play button on screen.
+                if (!pip && !state.isPlaying && !state.buffering && state.current != null) view.showController()
                 view.keepScreenOn = state.isPlaying
                 view.useController = !pip
                 view.setFullscreenButtonState(fullscreen)
@@ -141,9 +143,15 @@ fun PlayerSurface(fullscreen: Boolean, onToggleFullscreen: () -> Unit, modifier:
         // The thumbnail stays over the player until the first frames play, so opening a video feels instant.
         var cover by remember(state.current?.url) { mutableStateOf(true) }
         LaunchedEffect(state.current?.url, state.isPlaying, state.buffering) {
-            if (state.isPlaying && !state.buffering) { kotlinx.coroutines.delay(250); cover = false }
-            else if (!state.buffering) { kotlinx.coroutines.delay(4000); cover = false }
+            when {
+                state.isPlaying && !state.buffering -> { kotlinx.coroutines.delay(250); cover = false }
+                // Paused / ready / idle (e.g. a downloaded file): show the real player and its play button.
+                !state.buffering -> { kotlinx.coroutines.delay(600); cover = false }
+                // Never hide the controls for long, even if loading stalls.
+                else -> { kotlinx.coroutines.delay(5000); cover = false }
+            }
         }
+        LaunchedEffect(state.error) { if (state.error != null) cover = false }
         androidx.compose.animation.AnimatedVisibility(
             visible = cover && !pip && !state.audioOnly && state.current?.thumbnail != null,
             enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(400)),

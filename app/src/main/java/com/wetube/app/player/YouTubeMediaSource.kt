@@ -56,7 +56,25 @@ class WetubeMediaSourceFactory(context: Context) : MediaSource.Factory {
 
     override fun createMediaSource(mediaItem: MediaItem): MediaSource =
         if (MediaIds.isYouTube(mediaItem.mediaId)) YouTubeMediaSource(mediaItem, this)
+        else if (mediaItem.mediaId.startsWith(MediaIds.LOCAL)) local(mediaItem)
         else defaultFactory.createMediaSource(mediaItem)
+
+    /** Downloaded file: always plays; saved subtitles are optional and can never stall or break it. */
+    private fun local(mediaItem: MediaItem): MediaSource {
+        val clean = mediaItem.buildUpon().setSubtitleConfigurations(emptyList()).build()
+        val main = defaultFactory.createMediaSource(clean)
+        val v = mediaItem.toVideoItem() ?: return main
+        if (v.localIsAudio) return main
+        val f = runCatching { com.wetube.app.data.OfflineSubs.fileFor(v.url) }.getOrNull() ?: return main
+        return runCatching {
+            val sub = MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(f))
+                .setMimeType(MimeTypes.TEXT_VTT).setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                .setId("sub-offline").setLabel(t("الترجمة المحفوظة", "Saved subtitles")).build()
+            val subSource = SingleSampleMediaSource.Factory(dataSourceFactory).setTreatLoadErrorsAsEndOfStream(true)
+                .createMediaSource(sub, C.TIME_UNSET)
+            MergingMediaSource(main, subSource) as MediaSource
+        }.getOrDefault(main)
+    }
 
     /** Blocking: resolves the YouTube item to a playable source (with subtitles when available). */
     fun resolve(item: MediaItem, forceRefresh: Boolean): MediaSource {

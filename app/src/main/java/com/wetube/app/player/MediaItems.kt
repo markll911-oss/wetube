@@ -36,14 +36,9 @@ fun VideoItem.toMediaItem(audioOnly: Boolean): MediaItem {
         .setArtworkUri(thumbnail?.let { Uri.parse(it) })
         .setExtras(extras)
         .build()
-    val subs = if (localUri != null && !localIsAudio) com.wetube.app.data.OfflineSubs.fileFor(url)?.let { f ->
-        listOf(MediaItem.SubtitleConfiguration.Builder(Uri.fromFile(f))
-            .setMimeType(androidx.media3.common.MimeTypes.TEXT_VTT).setSelectionFlags(androidx.media3.common.C.SELECTION_FLAG_DEFAULT).build())
-    } else null
     return MediaItem.Builder()
         .setMediaId(id)
         .setUri(uri)
-        .apply { if (subs != null) setSubtitleConfigurations(subs) }
         .setMediaMetadata(meta)
         .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(uri).build())
         .build()
