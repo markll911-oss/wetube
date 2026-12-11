@@ -1,7 +1,6 @@
 package com.wetube.app.ui
 
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.FastForward
 import com.wetube.app.data.t
 import android.widget.Toast
@@ -233,25 +232,6 @@ fun SettingsScreen(onBack: () -> Unit = {}) {
                     Text(t("يتخطى تلقائياً إعلانات الرعاية والمقدمات والخواتم وطلبات الاشتراك داخل الفيديو، حسب تحديد مستخدمي SponsorBlock.",
                         "Automatically skips in-video sponsor reads, intros, outros and subscribe reminders, as marked by SponsorBlock users."),
                         fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
-                }
-            }
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                Column(Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Keyboard, null, tint = MaterialTheme.colorScheme.primary)
-                        Text(t("  اختصارات الكيبورد", "  Keyboard shortcuts"), fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                    }
-                    KeyShortcuts.list.forEach { (k, d) ->
-                        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(k, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                                style = androidx.compose.ui.text.TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
-                                modifier = Modifier.width(120.dp)
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest, androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
-                                    .padding(horizontal = 8.dp, vertical = 4.dp))
-                            Text(d, fontSize = 13.sp, modifier = Modifier.padding(start = 12.dp))
-                        }
-                    }
                 }
             }
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),

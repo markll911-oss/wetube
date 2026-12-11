@@ -47,4 +47,4 @@
 - يحتاج إلى JDK 21 و Android SDK (المنصة 36) و Gradle 8.14.
 - `app/libs/` فيه ملفات NewPipe Extractor المبنية من المصدر (رخصة GPLv3)، والتطبيق نفسه بنفس الرخصة.
 - الأمر: `gradle assembleRelease` ثم ستجد الملف في `app/build/outputs/apk/release/app-release.apk`.
-- مفتاح التوقيع (`app/wetube.keystore` و `app/keystore.properties`) غير موجود في المستودع لأسباب أمنية. التحديثات يجب أن تُوقَّع بنفس المفتاح.
+- مفتاح التوقيع (`app/wetube.keystore` و `app/keystore.properties`) غير موجود في المستودع لأسباب أمنية. التحديثات يجب أن تُوقَّع بنفس المفتاح. نسخة منه محفوظة في Google Drive حق صاحب المشروع، في مجلد "WeTube signing key" (من نسخة 4.9).
