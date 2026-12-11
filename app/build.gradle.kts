@@ -13,8 +13,8 @@ android {
         applicationId = "com.wetube.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 39
-        versionName = "4.8"
+        versionCode = 40
+        versionName = "4.9"
     }
 
     signingConfigs {
@@ -34,7 +34,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("release")
+            if (file("keystore.properties").exists()) signingConfig = signingConfigs.getByName("release")
         }
     }
 
