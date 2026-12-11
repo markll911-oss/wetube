@@ -1,0 +1,14 @@
+name: Verify APK signature
+on:
+  workflow_dispatch:
+  push:
+    paths: ['releases/WeTube.apk']
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $BT/apksigner verify --verbose --print-certs releases/WeTube.apk
+          $BT/aapt2 dump badging releases/WeTube.apk | head -3

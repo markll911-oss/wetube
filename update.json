@@ -1,6 +1,6 @@
 {
-  "version": "4.8",
-  "versionCode": 39,
+  "version": "4.9",
+  "versionCode": 40,
   "apk": "https://raw.githubusercontent.com/markll911-oss/wetube/main/releases/WeTube.apk",
-  "notes": "إصلاح تشغيل الفيديوهات المحمّلة، وزر التشغيل يظهر دائماً بدل بقاء صورة الغلاف فوق المشغّل."
+  "notes": "إزالة قسم اختصارات الكيبورد من الإعدادات. ملاحظة: هذه النسخة موقّعة بمفتاح جديد، فاحذف WeTube القديم مرة وحدة وركّب هذه النسخة."
 }
