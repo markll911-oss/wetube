@@ -1,0 +1,30 @@
+name: Publish release
+
+# Creates a GitHub Release (with WeTube.apk attached) for the version in
+# update.json, whenever main changes and that release does not exist yet.
+# GitHub counts every download of the attached APK.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create release if missing
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(jq -r .version update.json)
+          TAG="v${VERSION}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists"; exit 0
+          fi
+          jq -r .notes update.json > notes.md
+          gh release create "$TAG" releases/WeTube.apk \
+            --title "WeTube $VERSION" --notes-file notes.md --latest
