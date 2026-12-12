@@ -58,9 +58,19 @@ object DownloadQueue {
         runCatching { ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java)) }
     }
 
+    /** The thread running the current download, so pause/cancel can stop it at once (even mid-wait or mid-join). */
+    @Volatile private var runner: Thread? = null
+
+    /** Stop the running download right away: break its connection and wake it from any wait. */
+    private fun stopNow(id: String, stage: String) {
+        update(id) { it.copy(stage = stage) }
+        currentCall?.cancel()
+        runner?.interrupt()
+    }
+
     fun cancel(id: String) {
         val j = _jobs.value.find { it.id == id } ?: return
-        if (j.state == JobState.RUNNING) cancelId = id
+        if (j.state == JobState.RUNNING) { cancelId = id; stopNow(id, t("جارٍ الإلغاء…", "Cancelling…")) }
         else if (j.state == JobState.QUEUED || j.state == JobState.PAUSED) {
             update(id) { it.copy(state = JobState.CANCELLED, stage = t("أُلغي", "Cancelled")) }
             appContext?.let { workDir(it, id).deleteRecursively() }
@@ -70,7 +80,7 @@ object DownloadQueue {
     /** Stops a download but keeps what was already fetched, so [resume] continues from there. */
     fun pause(id: String) {
         val j = _jobs.value.find { it.id == id } ?: return
-        if (j.state == JobState.RUNNING) pauseId = id
+        if (j.state == JobState.RUNNING) { pauseId = id; stopNow(id, t("جارٍ الإيقاف…", "Pausing…")) }
         else if (j.state == JobState.QUEUED) update(id) { it.copy(state = JobState.PAUSED, stage = t("متوقف مؤقتًا", "Paused")) }
     }
 
@@ -82,7 +92,7 @@ object DownloadQueue {
 
     /** Android's daily time limit for background downloads was reached: pause the running one (resume it later). */
     internal fun pauseForTimeLimit() {
-        _jobs.value.firstOrNull { it.state == JobState.RUNNING }?.let { pauseId = it.id }
+        _jobs.value.firstOrNull { it.state == JobState.RUNNING }?.let { pauseId = it.id; currentCall?.cancel(); runner?.interrupt() }
     }
 
     fun resume(context: Context, id: String) {
@@ -193,6 +203,7 @@ object DownloadQueue {
         pauseId = null
         var paused = false
         val work = workDir(context, id).apply { mkdirs() }
+        runner = Thread.currentThread()
         try {
             update(id) { it.copy(state = JobState.RUNNING, stage = t("جارٍ جلب معلومات الفيديو", "Fetching video info"), progress = 0f) }
             if (com.wetube.app.data.MoreSources.isHls(job.item.url)) { runDailymotion(context, job, work); return }
@@ -297,6 +308,8 @@ object DownloadQueue {
             else if (isCancelled(id)) update(id) { it.copy(state = JobState.CANCELLED, stage = t("أُلغي", "Cancelled")) }
             else update(id) { it.copy(state = JobState.FAILED, stage = t("فشل التحميل", "Download failed"), error = e.message ?: e.toString()) }
         } finally {
+            runner = null
+            Thread.interrupted() // clear a pause/cancel interrupt so the next download starts clean
             if (!paused) work.deleteRecursively()
             cancelId = null
             pauseId = null
