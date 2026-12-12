@@ -29,9 +29,22 @@ class DownloadService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    /**
+     * Android 15 lets a download service run about 6 hours a day; when that is used up it must stop or the app
+     * is closed. Stop cleanly: the running download is paused and the queue continues when the app opens again.
+     */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        worker?.cancel()
+        DownloadQueue.pauseForTimeLimit()
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0
-        ServiceCompat.startForeground(this, NOTIF_ID, build(t("جارٍ التحميل", "Downloading"), "", 0f), type)
+        val started = runCatching { ServiceCompat.startForeground(this, NOTIF_ID, build(t("جارٍ التحميل", "Downloading"), "", 0f), type) }
+        // Android refused (app in the background or time limit used up): the queue is kept for next time.
+        if (started.isFailure) { stopSelf(); return START_NOT_STICKY }
         if (worker?.isActive != true) {
             worker = scope.launch {
                 val notifier = launch {
@@ -56,7 +69,11 @@ class DownloadService : Service() {
                         why = blockedReason()
                     }
                     val next = DownloadQueue.nextQueued() ?: break
-                    DownloadQueue.run(this@DownloadService, next)
+                    try { DownloadQueue.run(this@DownloadService, next) } catch (e: Throwable) {
+                        // A download must never take the whole app down: mark it failed and go on.
+                        com.wetube.app.CrashLog.save(this@DownloadService, e)
+                        DownloadQueue.failUnexpected(next.id, e)
+                    }
                 }
                 notifier.cancel()
                 ServiceCompat.stopForeground(this@DownloadService, ServiceCompat.STOP_FOREGROUND_REMOVE)
