@@ -20,6 +20,11 @@ import kotlin.math.abs
  */
 @UnstableApi
 class GesturePlayerView(context: Context) : PlayerView(context) {
+    companion object {
+        /** Fill the screen (zoom) instead of showing the whole picture; kept while the app runs. */
+        @Volatile var fill = false
+    }
+
     private val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val slop = ViewConfiguration.get(context).scaledTouchSlop * 2
     private val label = TextView(context).apply {
@@ -45,7 +50,28 @@ class GesturePlayerView(context: Context) : PlayerView(context) {
         }
     })
 
+    /**
+     * Pinch with two fingers, like YouTube: spread to fill the whole screen (the picture is cropped a little on
+     * long phone screens), pinch in to see the whole picture again. The choice is kept for the next videos.
+     */
+    private var pinch = 1f
+    private var pinching = false
+    private val scaler = android.view.ScaleGestureDetector(context, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+        override fun onScaleBegin(d: android.view.ScaleGestureDetector): Boolean { pinch = 1f; pinching = true; return true }
+        override fun onScale(d: android.view.ScaleGestureDetector): Boolean { pinch *= d.scaleFactor; return true }
+        override fun onScaleEnd(d: android.view.ScaleGestureDetector) {
+            if (pinch > 1.08f && resizeMode != androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM) {
+                fill = true; resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                flash(com.wetube.app.data.t("ملء الشاشة", "Zoomed to fill"))
+            } else if (pinch < 0.92f && resizeMode != androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT) {
+                fill = false; resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
+                flash(com.wetube.app.data.t("الحجم الأصلي", "Original size"))
+            }
+        }
+    })
+
     init {
+        if (fill) resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
         overlayFrameLayout?.addView(label, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
     }
@@ -60,6 +86,17 @@ class GesturePlayerView(context: Context) : PlayerView(context) {
     private fun window() = (context as? Activity)?.window
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        scaler.onTouchEvent(ev)
+        if (ev.pointerCount > 1 || pinching) {
+            // Two fingers: a pinch, not a tap or a brightness/volume drag.
+            if (ev.actionMasked == MotionEvent.ACTION_POINTER_DOWN && !dragging) {
+                dragging = true
+                val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+                super.dispatchTouchEvent(cancel); cancel.recycle()
+            }
+            if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) { pinching = false; dragging = false }
+            return true
+        }
         detector.onTouchEvent(ev)
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
