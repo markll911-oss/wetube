@@ -41,6 +41,32 @@ fun dedupe(items: List<VideoItem>): List<VideoItem> {
     }
 }
 
+private fun normWord(w: String): String {
+    var x = w.lowercase()
+        .replace(Regex("[إأآٱ]"), "ا").replace('ة', 'ه').replace('ى', 'ي').replace('ؤ', 'و').replace('ئ', 'ي')
+        .replace(Regex("[\\u064B-\\u0652\\u0640]"), "") // harakat and tatweel
+    if (x.length > 4 && x.startsWith("ال")) x = x.substring(2)
+    return x
+}
+
+private fun searchWords(s: String) = s.split(Regex("[^\\p{L}\\p{N}]+")).map(::normWord).filter { it.length > 1 }
+
+/**
+ * Other sites (VK, Odysee, OK.ru…) sometimes answer a search with unrelated popular videos. Their results are
+ * kept only when the title or channel name has the searched words: the word for a one-word search, at least
+ * half of them otherwise. YouTube results are left as they are.
+ */
+fun relevantTo(query: String, items: List<VideoItem>): List<VideoItem> {
+    val want = searchWords(query).distinct()
+    if (want.isEmpty()) return items
+    val need = if (want.size == 1) 1 else (want.size + 1) / 2
+    return items.filter { v ->
+        if (!Dailymotion.isDm(v.url) && !MoreSources.isExtra(v.url)) return@filter true
+        val have = (searchWords(v.title) + searchWords(v.uploader)).toSet()
+        want.count { w -> have.any { it == w || (w.length >= 4 && (it.startsWith(w) || w.startsWith(it) && it.length >= 4)) } } >= need
+    }
+}
+
 fun interleave(a: List<VideoItem>, b: List<VideoItem>): List<VideoItem> {
     if (b.isEmpty()) return a
     if (a.isEmpty()) return b
@@ -181,7 +207,7 @@ object YouTubeRepo {
         val y = ytRes.getOrNull()
         if (y == null && d == null && o == null && k == null && v == null && a == null) throw ytRes.exceptionOrNull() ?: Exception(t("تعذّر البحث", "Search failed"))
         val others = interleave(interleave(o?.first ?: emptyList(), k ?: emptyList()), interleave(v ?: emptyList(), a ?: emptyList()))
-        SearchPage(interleave(interleave(y?.first ?: emptyList(), d?.first ?: emptyList()), others), y?.second, y?.third,
+        SearchPage(relevantTo(query, interleave(interleave(y?.first ?: emptyList(), d?.first ?: emptyList()), others)), y?.second, y?.third,
             dmNext = if (d?.second == true) 2 else 0, query = query,
             odNext = if (o?.second == true) o.first.size.coerceAtLeast(12) else -1)
     }
@@ -198,7 +224,7 @@ object YouTubeRepo {
             if (h != null && p != null) runCatching { SearchInfo.getMoreItems(yt, h, p) }.getOrNull() else null
         }
         val d = dm.await(); val o = od.await()
-        SearchPage(interleave(interleave(y?.items?.let { map(it) } ?: emptyList(), d?.first ?: emptyList()), o?.first ?: emptyList()),
+        SearchPage(relevantTo(prev.query, interleave(interleave(y?.items?.let { map(it) } ?: emptyList(), d?.first ?: emptyList()), o?.first ?: emptyList())),
             y?.nextPage, prev.handler, dmNext = if (d?.second == true) prev.dmNext + 1 else 0, query = prev.query,
             odNext = if (o?.second == true) prev.odNext + 12 else -1)
     }
