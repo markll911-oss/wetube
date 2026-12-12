@@ -63,7 +63,7 @@ object DownloadQueue {
 
     /** Stop the running download right away: break its connection and wake it from any wait. */
     private fun stopNow(id: String, stage: String) {
-        update(id) { it.copy(stage = stage) }
+        update(id, force = true) { it.copy(stage = stage) }
         currentCall?.cancel()
         runner?.interrupt()
     }
@@ -120,10 +120,21 @@ object DownloadQueue {
 
     internal fun nextQueued(): DownloadJob? = _jobs.value.firstOrNull { it.state == JobState.QUEUED }
 
-    internal fun update(id: String, f: (DownloadJob) -> DownloadJob) = synchronized(this) {
-        val before = _jobs.value.find { it.id == id }
-        _jobs.value = _jobs.value.map { if (it.id == id) f(it) else it }
-        val after = _jobs.value.find { it.id == id }
+    /** When each job last changed on screen: progress-only changes are shown at most ~2 times a second. */
+    private val lastEmit = HashMap<String, Long>()
+
+    internal fun update(id: String, force: Boolean = false, f: (DownloadJob) -> DownloadJob) = synchronized(this) {
+        val before = _jobs.value.find { it.id == id } ?: return@synchronized
+        val changed = f(before)
+        // Progress arrives hundreds of times a second (every network chunk, every audio frame). Redrawing the
+        // Downloads page and the notification that often froze the app, so only real changes go out at once.
+        if (!force && changed.state == before.state && changed.item == before.item && changed.error == before.error) {
+            val t0 = System.currentTimeMillis()
+            if (t0 - (lastEmit[id] ?: 0L) < 450L) return@synchronized
+            lastEmit[id] = t0
+        } else lastEmit[id] = System.currentTimeMillis()
+        _jobs.value = _jobs.value.map { if (it.id == id) changed else it }
+        val after: DownloadJob? = changed
         val now = System.currentTimeMillis()
         if (before?.state != after?.state || before?.item?.title != after?.item?.title || now - lastSave > 3000) save()
     }
