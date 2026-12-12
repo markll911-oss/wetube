@@ -1,7 +1,7 @@
 {
-  "version": "5.5",
-  "versionCode": 46,
+  "version": "5.6",
+  "versionCode": 47,
   "apk": "https://raw.githubusercontent.com/markll911-oss/wetube/main/releases/WeTube.apk",
-  "notes": "أول ما تفتح التطبيق، إذا فيه تحديث يطلع لك إشعار بالتغييرات بالعربي والإنجليزي. إعدادات المصادر صارت أونلاين، فلو موقع تغيّر نصلّحه بدون نسخة جديدة. وكل أسبوع يصير فحص تلقائي للمصادر، واللي يتوقف منها ينشال من البحث مؤقتاً ويوصلك إشعار.",
-  "notes_en": "When you open the app, a notification tells you about any new version, with the changes in Arabic and English. Source settings are now online, so a site that changes can be fixed without a new version. Every week the sources are checked automatically; a source that stops is hidden from search for now and you get a notification."
+  "notes": "تشغيل تلقائي مثل يوتيوب: لما تخلص الحلقة تشتغل الحلقة اللي بعدها، ولما تخلص الأغنية أو الفيديو يشتغل واحد مشابه. تقدر توقفه من الإعدادات.",
+  "notes_en": "Autoplay like YouTube: when an episode ends the next one plays, and when a song or video ends a similar one plays. You can turn it off in Settings."
 }
