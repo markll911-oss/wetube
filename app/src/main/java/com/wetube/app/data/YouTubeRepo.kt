@@ -163,11 +163,13 @@ object YouTubeRepo {
 
     /** One search over YouTube, Dailymotion, Odysee, OK.ru, VK and archive.org together, results mixed. */
     suspend fun search(query: String): SearchPage = kotlinx.coroutines.coroutineScope {
-        val dm = async(Dispatchers.IO) { runCatching { Dailymotion.search(query, 1) }.getOrNull() }
-        val od = async(Dispatchers.IO) { runCatching { Odysee.search(query, 0) }.getOrNull() }
-        val ok = async(Dispatchers.IO) { runCatching { OkRu.search(query) }.getOrNull() }
-        val vk = async(Dispatchers.IO) { runCatching { Vk.search(query) }.getOrNull() }
-        val ia = async(Dispatchers.IO) { runCatching { Archive.search(query) }.getOrNull() }
+        // Sources stopped in the weekly check (or turned off online) are skipped, so search stays fast.
+        val on = SourceStatus::ok
+        val dm = async(Dispatchers.IO) { if (on("dailymotion")) runCatching { Dailymotion.search(query, 1) }.getOrNull() else null }
+        val od = async(Dispatchers.IO) { if (on("odysee")) runCatching { Odysee.search(query, 0) }.getOrNull() else null }
+        val ok = async(Dispatchers.IO) { if (on("okru")) runCatching { OkRu.search(query) }.getOrNull() else null }
+        val vk = async(Dispatchers.IO) { if (on("vk")) runCatching { Vk.search(query) }.getOrNull() else null }
+        val ia = async(Dispatchers.IO) { if (on("archive")) runCatching { Archive.search(query) }.getOrNull() else null }
         val ytRes = withContext(Dispatchers.IO) {
             runCatching {
                 val handler = yt.searchQHFactory.fromQuery(query, listOf("videos"), "")

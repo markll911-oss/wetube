@@ -374,7 +374,11 @@ class MainActivity : ComponentActivity() {
         var updateDismissed by remember { mutableStateOf(false) }
         val updScope = androidx.compose.runtime.rememberCoroutineScope()
         androidx.compose.runtime.LaunchedEffect(Unit) {
-            if (com.wetube.app.data.Settings.autoUpdate.value) com.wetube.app.data.Updater.check(this@MainActivity, manual = false)
+            // Every time the app opens: look for a new version and notify (Arabic + English).
+            if (com.wetube.app.data.Settings.autoUpdate.value)
+                com.wetube.app.data.Updater.check(this@MainActivity, manual = false, onOpen = true)
+                    ?.let { com.wetube.app.data.Notices.update(this@MainActivity, it) }
+            com.wetube.app.data.SourceStatus.refresh(this@MainActivity)
         }
         val u = update
         if (u != null && !updateDismissed && com.wetube.app.data.Settings.autoUpdate.value) {

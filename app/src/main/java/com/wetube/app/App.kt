@@ -35,11 +35,15 @@ class App : Application(), coil.ImageLoaderFactory {
             nm.createNotificationChannel(
                 NotificationChannel(CHANNEL_DOWNLOADS, t("التحميلات", "Downloads"), NotificationManager.IMPORTANCE_LOW)
             )
+            nm.createNotificationChannel(
+                NotificationChannel(CHANNEL_UPDATES, "التحديثات · Updates", NotificationManager.IMPORTANCE_DEFAULT)
+            )
         }
     }
 
     companion object {
         const val CHANNEL_DOWNLOADS = "downloads"
+        const val CHANNEL_UPDATES = "updates"
         lateinit var instance: App
             private set
     }

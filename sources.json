@@ -1,0 +1,11 @@
+{
+  "_help": "Source settings the app reads when it opens. disabled: sources to hide from search (dailymotion, odysee, okru, vk, archive). hosts: new addresses when a site moves.",
+  "disabled": [],
+  "hosts": {
+    "vk.site": "https://vkvideo.ru",
+    "okru.site": "https://ok.ru",
+    "odysee.search": "https://lighthouse.odysee.tv",
+    "odysee.api": "https://api.na-backend.odysee.com/api/v1/proxy",
+    "archive.site": "https://archive.org"
+  }
+}
