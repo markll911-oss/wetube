@@ -16,6 +16,11 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Sign with a throwaway test key (the real key never comes to GitHub)
+        run: |
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          keytool -genkeypair -keystore test.jks -storepass testtest -keypass testtest -alias t -keyalg RSA -keysize 2048 -validity 2 -dname "CN=test" -noprompt
+          $BT/apksigner sign --ks test.jks --ks-pass pass:testtest --out test.apk app-release-unsigned.apk
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 33
@@ -24,7 +29,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: |
-            adb install -r app-release-unsigned.apk || adb install -r -t app-release-unsigned.apk
+            adb install -r test.apk
             adb shell pm grant com.wetube.app android.permission.POST_NOTIFICATIONS || true
             adb logcat -c
             adb shell monkey -p com.wetube.app -c android.intent.category.LAUNCHER 1
