@@ -75,7 +75,13 @@ class WetubeMediaSourceFactory(context: Context) : MediaSource.Factory {
             val (link, hls) = com.wetube.app.data.MoreSources.playUrl(url)
             return defaultFactory.createMediaSource(item.buildUpon().setUri(link).setMimeType(if (hls) MimeTypes.APPLICATION_M3U8 else null).build())
         }
-        val info = YouTubeRepo.streamInfoBlocking(url, forceRefresh)
+        val info = try { YouTubeRepo.streamInfoBlocking(url, forceRefresh) } catch (e: Exception) {
+            // YouTube refused it: play the same video from another source when one has it.
+            val alt = item.toVideoItem()?.let { com.wetube.app.data.Fallback.find(it) } ?: throw e
+            val (link, hls) = if (com.wetube.app.data.Dailymotion.isDm(alt.url)) com.wetube.app.data.Dailymotion.hlsUrl(alt.url) to true
+                else com.wetube.app.data.MoreSources.playUrl(alt.url)
+            return defaultFactory.createMediaSource(item.buildUpon().setUri(link).setMimeType(if (hls) MimeTypes.APPLICATION_M3U8 else null).build())
+        }
         val b = item.buildUpon()
 
         val live = info.streamType == StreamType.LIVE_STREAM || info.streamType == StreamType.AUDIO_LIVE_STREAM

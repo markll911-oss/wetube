@@ -186,7 +186,16 @@ object DownloadQueue {
             update(id) { it.copy(state = JobState.RUNNING, stage = t("جارٍ جلب معلومات الفيديو", "Fetching video info"), progress = 0f) }
             if (com.wetube.app.data.MoreSources.isHls(job.item.url)) { runDailymotion(context, job, work); return }
             if (com.wetube.app.data.MoreSources.isExtra(job.item.url)) { runDirect(context, job, work); return }
-            val info = YouTubeRepo.streamInfoBlocking(job.item.url, forceRefresh = true)
+            val info = try { YouTubeRepo.streamInfoBlocking(job.item.url, forceRefresh = true) } catch (e: Exception) {
+                if (isCancelled(id) || e is InterruptedException) throw e
+                // YouTube refused it: download the same video from another source when one has it.
+                update(id) { it.copy(stage = t("يوتيوب رفض، ندوّر عليه في مصدر ثاني…", "YouTube refused, looking on another source…")) }
+                val alt = com.wetube.app.data.Fallback.find(job.item) ?: throw e
+                val altJob = job.copy(item = job.item.copy(url = alt.url, thumbnail = job.item.thumbnail ?: alt.thumbnail))
+                update(id) { it.copy(item = altJob.item) }
+                if (com.wetube.app.data.MoreSources.isHls(alt.url)) runDailymotion(context, altJob, work) else runDirect(context, altJob, work)
+                return
+            }
             val title = info.name ?: job.item.title
             update(id) { it.copy(item = it.item.copy(title = title, thumbnail = it.item.thumbnail ?: YouTubeRepo.bestThumb(info.thumbnails))) }
             // Stream links are tied to the network they were made on: after a Wi-Fi change, get fresh ones for the same quality.

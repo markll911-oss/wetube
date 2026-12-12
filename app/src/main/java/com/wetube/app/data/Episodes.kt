@@ -39,6 +39,8 @@ object Episodes {
         return if (m != null) words(seg.substring(m.range.last + 1)).distinct() else words(title).distinct()
     }
 
+    fun sameSeries(a: String, b: String): Boolean = similar(seriesKey(a), seriesKey(b))
+
     /** Same series only when one name is fully contained in the other ("غير" ≠ "ذلك الزيدي"). */
     private fun similar(a: List<String>, b: List<String>): Boolean {
         if (a.isEmpty() || b.isEmpty()) return false
