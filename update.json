@@ -1,6 +1,6 @@
 {
-  "version": "4.9",
-  "versionCode": 40,
+  "version": "5.0",
+  "versionCode": 41,
   "apk": "https://raw.githubusercontent.com/markll911-oss/wetube/main/releases/WeTube.apk",
-  "notes": "إزالة قسم اختصارات الكيبورد من الإعدادات. ملاحظة: هذه النسخة موقّعة بمفتاح جديد، فاحذف WeTube القديم مرة وحدة وركّب هذه النسخة."
+  "notes": "شلنا الترجمة من كل التطبيق: زر CC، تحميل الترجمة، وخيارها في الإعدادات. الحلقات المحمّلة تشتغل بدون أي ترجمة."
 }
