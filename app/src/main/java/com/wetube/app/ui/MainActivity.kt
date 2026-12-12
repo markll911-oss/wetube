@@ -386,7 +386,7 @@ class MainActivity : ComponentActivity() {
             val clip = androidx.compose.ui.platform.LocalClipboardManager.current
             androidx.compose.material3.AlertDialog(
                 onDismissRequest = { crash = null },
-                title = { Text(t("التطبيق توقف آخر مرة", "The app closed unexpectedly last time")) },
+                title = { Text(if (text.contains(" · ANR · ")) t("التطبيق علّق آخر مرة", "The app froze last time") else t("التطبيق توقف آخر مرة", "The app closed unexpectedly last time")) },
                 text = {
                     androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                         Text(t("انسخ التفاصيل وأرسلها عشان ينصلّح السبب:", "Copy the details and send them so the cause can be fixed:"))
