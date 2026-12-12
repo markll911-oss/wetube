@@ -28,7 +28,19 @@ class PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
-        val player = ExoPlayer.Builder(this)
+        // Our subtitles come as plain WebVTT side files (not parsed during extraction).
+        val renderers = object : androidx.media3.exoplayer.DefaultRenderersFactory(this) {
+            override fun buildTextRenderers(
+                context: android.content.Context, output: androidx.media3.exoplayer.text.TextOutput,
+                outputLooper: android.os.Looper, extensionRendererMode: Int,
+                out: java.util.ArrayList<androidx.media3.exoplayer.Renderer>,
+            ) {
+                out.add(androidx.media3.exoplayer.text.TextRenderer(output, outputLooper).also {
+                    it.experimentalSetLegacyDecodingEnabled(true)
+                })
+            }
+        }
+        val player = ExoPlayer.Builder(this, renderers)
             .setMediaSourceFactory(WetubeMediaSourceFactory(this))
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
@@ -42,9 +54,14 @@ class PlaybackService : MediaSessionService() {
             .setSeekBackIncrementMs(10_000)
             .setSeekForwardIncrementMs(10_000)
             .build()
-        // No subtitles anywhere in the app.
+        // Subtitles stay off unless chosen with the CC button; the last language picked is remembered.
+        val savedSub = com.wetube.app.data.Settings.subLang(this)
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+            .setPreferredTextLanguages(*(if (savedSub.isNotBlank()) arrayOf(savedSub) else emptyArray()))
+            .setSelectUndeterminedTextLanguage(false)
+            .build()
+        var subChoiceChanged = false
+        var ownParams: androidx.media3.common.TrackSelectionParameters? = null
 
         player.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
@@ -71,6 +88,27 @@ class PlaybackService : MediaSessionService() {
                     val saved = com.wetube.app.data.LibraryStore.resume.value[v.key]
                     if (saved != null && saved > 5_000) player.seekTo(saved)
                 }
+            }
+
+            override fun onTrackSelectionParametersChanged(parameters: androidx.media3.common.TrackSelectionParameters) {
+                if (parameters == ownParams) return // our own update, not the user's choice
+                subChoiceChanged = true
+            }
+
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                // After the user picks a subtitle (or Off) with the CC button, remember it for the next videos.
+                if (!subChoiceChanged) return
+                val text = tracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
+                if (text.isEmpty()) return
+                subChoiceChanged = false
+                val chosen = text.firstOrNull { it.isSelected }?.let { g ->
+                    (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { g.getTrackFormat(it).language }
+                }
+                val lang = chosen?.substringBefore('-') ?: ""
+                com.wetube.app.data.Settings.setSubLang(this@PlaybackService, lang)
+                val p = player.trackSelectionParameters.buildUpon()
+                    .setPreferredTextLanguages(*(if (lang.isNotBlank()) arrayOf(lang) else emptyArray())).build()
+                if (p != player.trackSelectionParameters) { ownParams = p; player.trackSelectionParameters = p }
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -132,7 +170,7 @@ class PlaybackService : MediaSessionService() {
                     mediaItems: MutableList<MediaItem>,
                 ): ListenableFuture<MutableList<MediaItem>> = Futures.immediateFuture(
                     mediaItems.map { mi ->
-                        // Downloaded files: rebuild from the saved item.
+                        // Downloaded files: rebuild from the saved item (subtitles are added by the source factory).
                         if (mi.mediaId.startsWith(MediaIds.LOCAL)) mi.toVideoItem()?.toMediaItem(false)?.let { return@map it }
                         val uri = mi.requestMetadata.mediaUri ?: android.net.Uri.parse("wetube://stream")
                         mi.buildUpon().setUri(uri).build()

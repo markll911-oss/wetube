@@ -259,6 +259,11 @@ object DownloadQueue {
             progress(0.98f, t("حفظ الملف", "Saving file"))
             val (file, mime) = result
             val uri = publish(context, file, mime)
+            // Subtitles come with the video. If the internet is down now, they are fetched later (OfflineSubs.catchUp).
+            if (job.kind == DownloadKind.VIDEO) {
+                progress(0.99f, t("تحميل الترجمة", "Downloading subtitles"))
+                runCatching { com.wetube.app.data.OfflineSubs.save(info, job.item.url) }
+            }
             LibraryStore.addDownload(
                 DownloadedFile(
                     id = id, title = title, uploader = info.uploaderName ?: "",
@@ -420,6 +425,8 @@ object DownloadQueue {
             override fun onAvailable(network: android.net.Network) {
                 if (last != null && last != network) breakConnections()
                 last = network
+                // Back online: fetch subtitles for videos downloaded without them.
+                Thread { runCatching { com.wetube.app.data.OfflineSubs.catchUp() } }.start()
             }
             override fun onLost(network: android.net.Network) { breakConnections() }
         }
@@ -629,6 +636,7 @@ object DownloadQueue {
     fun deleteFile(context: Context, d: DownloadedFile) {
         deleteUri(context, Uri.parse(d.uri))
         LibraryStore.removeDownload(d.id)
+        com.wetube.app.data.OfflineSubs.delete(d.sourceUrl)
         // Playlists keep the episode, pointing back to its online copy.
         LibraryStore.unlinkLocal(d.uri, d.toVideoItem().copy(localUri = null, localIsAudio = false))
     }

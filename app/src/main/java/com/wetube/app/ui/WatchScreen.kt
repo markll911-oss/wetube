@@ -90,7 +90,7 @@ fun PlayerSurface(fullscreen: Boolean, onToggleFullscreen: () -> Unit, modifier:
                     setShowNextButton(true)
                     setShowPreviousButton(true)
                     setShowShuffleButton(true)
-                    setShowSubtitleButton(false)
+                    setShowSubtitleButton(true)
                     setRepeatToggleModes(
                         androidx.media3.common.util.RepeatModeUtil.REPEAT_TOGGLE_MODE_ONE or
                             androidx.media3.common.util.RepeatModeUtil.REPEAT_TOGGLE_MODE_ALL

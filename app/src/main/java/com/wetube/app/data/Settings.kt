@@ -89,6 +89,14 @@ object Settings {
     val autoDeleteWatched = Flag("auto_delete_watched", false)
     private val flags = listOf(dataSaver, wifiOnly, nightOnly, autoDeleteWatched)
 
+    private const val KEY_SUB_LANG = "sub_lang"
+    /** Subtitle language last chosen with the CC button ("" = off). */
+    fun subLang(context: Context): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_SUB_LANG, "") ?: ""
+    fun setSubLang(context: Context, lang: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_SUB_LANG, lang).apply()
+    }
+
     private val _mp3Kbps = MutableStateFlow(192)
     val mp3Kbps: StateFlow<Int> = _mp3Kbps
 
