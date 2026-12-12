@@ -9,53 +9,33 @@ def step(name, fn):
     try: fn()
     except urllib.error.HTTPError as e: print("FAIL", e.code, e.read()[:200])
     except Exception as e: print("FAIL", repr(e)[:300])
-q="باب الحارة"
-ia={}
-def ia1():
-    s,b,_=get("https://archive.org/advancedsearch.php?"+urllib.parse.urlencode([("q",'(%s) AND mediatype:(movies)'%q),("fl[]","identifier"),("fl[]","title"),("fl[]","creator"),("fl[]","downloads"),("fl[]","date"),("rows","8"),("page","1"),("output","json")]))
-    j=json.loads(b)["response"]; print(s,j["numFound"],[(d["identifier"],str(d.get("title"))[:40]) for d in j["docs"]]); ia["ids"]=[d["identifier"] for d in j["docs"]]
-def ia1b():
-    s,b,_=get("https://archive.org/advancedsearch.php?"+urllib.parse.urlencode([("q",'(مسلسل) AND mediatype:(movies)'),("fl[]","identifier"),("fl[]","title"),("rows","5"),("output","json")]))
-    j=json.loads(b)["response"]; print(j["numFound"],[str(d.get("title"))[:40] for d in j["docs"]])
-def ia2():
-    for i in ia["ids"][:3]:
-        s,b,_=get("https://archive.org/metadata/"+i); m=json.loads(b)
-        vids=[(f["name"],f.get("format"),f.get("length"),f.get("height")) for f in m.get("files",[]) if f["name"].lower().endswith((".mp4",".mkv",".avi",".ogv",".webm",".mpeg4",".m4v"))]
-        print(i, m.get("metadata",{}).get("title"), len(vids), vids[:4], "server", m.get("d1"))
-        mp4=[v for v in vids if v[0].lower().endswith(".mp4")]
-        if mp4:
-            u="https://archive.org/download/%s/%s"%(i,urllib.parse.quote(mp4[0][0]))
-            r=urllib.request.urlopen(urllib.request.Request(u,headers={"User-Agent":UA,"Range":"bytes=0-100"}),timeout=30); print("  play",r.status,r.headers.get("Content-Type"))
-step("archive search",ia1); step("archive search 2",ia1b); step("archive files+play",ia2)
+X={"X-Requested-With":"XMLHttpRequest","Content-Type":"application/x-www-form-urlencoded","Origin":"https://vkvideo.ru","Referer":"https://vkvideo.ru/"}
 vk={}
-def vk1():
-    for u in ["https://vkvideo.ru/?q="+urllib.parse.quote(q), "https://vk.com/video?q="+urllib.parse.quote(q), "https://m.vk.com/video?q="+urllib.parse.quote(q)+"&section=search", "https://vkvideo.ru/search?q="+urllib.parse.quote(q)]:
-        try:
-            s,b,fu=get(u,{"Accept-Language":"en"})
-            ids=[]; [ids.append(x) for x in re.findall(r'video(-?\d+_\d+)',b) if x not in ids]
-            print(u[:45],s,fu[:60],len(b),"echo" if "الحارة" in b else "-",ids[:6]); vk.setdefault("ids",ids) if ids else None
-        except urllib.error.HTTPError as e: print(u[:45],e.code)
-def vk2():
-    s,b,_=get("https://vkvideo.ru/al_video.php?act=search_video",{"X-Requested-With":"XMLHttpRequest","Content-Type":"application/x-www-form-urlencoded","Origin":"https://vkvideo.ru","Referer":"https://vkvideo.ru/"},urllib.parse.urlencode({"al":1,"q":q,"offset":0}).encode())
-    print(s,len(b),b[:300])
-def vk3():
-    s,b,_=get("https://login.vk.com/?act=web_token",{"Content-Type":"application/x-www-form-urlencoded","Origin":"https://vkvideo.ru","Referer":"https://vkvideo.ru/"},urllib.parse.urlencode({"version":1,"app_id":52461373}).encode())
-    print(s,b[:300]); j=json.loads(b); tok=j.get("data",{}).get("access_token")
-    if tok:
-        s,b,_=get("https://api.vkvideo.ru/method/catalog.getVideoSearchWeb2?v=5.264&client_id=52461373",{"Content-Type":"application/x-www-form-urlencoded"},urllib.parse.urlencode({"query":q,"access_token":tok}).encode())
-        print("search",s,b[:600]); vk["tok"]=tok
-        ids=re.findall(r'"owner_id":(-?\d+),"id":(\d+)',b) or re.findall(r'"id":(\d+),"owner_id":(-?\d+)',b); print(ids[:5])
-        s,b,_=get("https://api.vkvideo.ru/method/video.search?v=5.264&client_id=52461373",{"Content-Type":"application/x-www-form-urlencoded"},urllib.parse.urlencode({"q":q,"count":5,"access_token":tok}).encode())
-        print("video.search",s,b[:800])
-def vk4():
-    ids=vk.get("ids") or []
-    for vid in ids[:2]:
-        for u in ["https://vkvideo.ru/video"+vid, "https://vk.com/video"+vid]:
+def s1():
+    for off in (0,):
+        s,b,_=get("https://vkvideo.ru/al_video.php?act=search_video",X,urllib.parse.urlencode({"al":1,"q":"باب الحارة","offset":off}).encode())
+        j=json.loads(b); pl=j["payload"][1]; print("payload kinds",[type(x).__name__ for x in pl])
+        d=pl[0] if isinstance(pl[0],dict) else pl[2] if len(pl)>2 else None
+        print("keys", list(d.keys()) if isinstance(d,dict) else d)
+        lst=d["list"]; print("n",len(lst)); print(json.dumps(lst[0])[:1500]); print(json.dumps(lst[1])[:400])
+        print("other", {k:(str(v)[:100]) for k,v in d.items() if k!="list"})
+        vk["v"]=[(x[0],x[1]) for x in lst[:3]]
+def s2():
+    for oid,vid in vk["v"][:2]:
+        s,b,_=get("https://vkvideo.ru/al_video.php?act=show",X,urllib.parse.urlencode({"al":1,"video":"%s_%s"%(oid,vid)}).encode())
+        hl=re.findall(r'"(hls(?:_ondemand)?|url\d{3,4}|dash_sep|dash_webm|hls_fmp4)":"([^"]+)"',b)
+        print(oid,vid,s,len(b),[k for k,_ in hl][:10], re.findall(r'"md_title":"([^"]{0,60})',b)[:1], re.findall(r'"md_author":"([^"]{0,40})',b)[:1], re.findall(r'"duration":(\d+)',b)[:1])
+        if hl:
+            u=dict(hl).get("hls") or hl[0][1]; u=u.replace("\\/","/")
             try:
-                s,b,fu=get(u)
-                m=re.search(r'"hls(?:_ondemand)?":"([^"]+)"',b); m2=re.findall(r'"url(\d{3,4})":"([^"]+)"',b)
-                print(u,s,len(b),"hls" if m else "-",[x[0] for x in m2][:6])
-                if m:
-                    s2,b2,_=get(m.group(1).replace("\\/","/")); print("  m3u8",s2,b2[:80])
-            except urllib.error.HTTPError as e: print(u,e.code)
-step("vk search pages",vk1); step("vk al_video",vk2); step("vk api token",vk3); step("vk play",vk4)
+                s2_,b2,_=get(u); print("  hls",s2_,b2[:100])
+            except urllib.error.HTTPError as e: print("  hls",e.code)
+            mp4=[v for k,v in hl if k.startswith("url")]
+            if mp4:
+                r=urllib.request.urlopen(urllib.request.Request(mp4[0].replace("\\/","/"),headers={"User-Agent":UA,"Range":"bytes=0-100"}),timeout=30); print("  mp4",r.status,r.headers.get("Content-Type"))
+        else: print(b[:500])
+def s3():
+    oid,vid=vk["v"][0]
+    s,b,_=get("https://vk.com/video_ext.php?oid=%s&id=%s"%(oid,vid))
+    print(s,len(b),re.findall(r'"(hls|url\d{3,4})":"',b)[:6], b[:200] if len(b)<3000 else "")
+step("vk search structure",s1); step("vk show",s2); step("vk embed",s3)
