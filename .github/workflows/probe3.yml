@@ -1,0 +1,10 @@
+name: Probe sources 3
+on:
+  push:
+    branches: ['claude/probe-sources-3']
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q yt-dlp && python3 .github/probe/probe.py
