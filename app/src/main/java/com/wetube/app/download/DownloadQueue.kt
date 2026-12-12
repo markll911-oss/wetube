@@ -259,8 +259,6 @@ object DownloadQueue {
             progress(0.98f, t("حفظ الملف", "Saving file"))
             val (file, mime) = result
             val uri = publish(context, file, mime)
-            if (job.kind == DownloadKind.VIDEO && com.wetube.app.data.Settings.subsWithDownloads.value)
-                runCatching { com.wetube.app.data.OfflineSubs.save(info, job.item.url) }
             LibraryStore.addDownload(
                 DownloadedFile(
                     id = id, title = title, uploader = info.uploaderName ?: "",
@@ -518,44 +516,6 @@ object DownloadQueue {
         title.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), " ").replace(Regex("\\s+"), " ").trim().take(120).ifBlank { "video" }
 
     /** Saves into the shared Download/WeTube folder (visible in the Chromebook Files app). */
-    /** Downloads a WebVTT subtitle, converts it to SRT (works in almost every player) and saves it. Blocking. */
-    fun saveSubtitle(context: Context, title: String, lang: String, vttUrl: String): String {
-        val vtt = Http.api.newCall(Request.Builder().url(vttUrl).build()).execute().use { r ->
-            if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
-            r.body.string()
-        }
-        val srt = vttToSrt(vtt)
-        if (srt.isBlank()) throw IOException(t("الترجمة فارغة", "The subtitle is empty"))
-        val f = File(context.cacheDir, safeName(title) + "." + lang + ".srt")
-        f.writeText(srt)
-        try {
-            publish(context, f, "application/x-subrip")
-        } finally { f.delete() }
-        return com.wetube.app.data.Settings.describe(com.wetube.app.data.Settings.saveTree.value)
-    }
-
-    private fun vttToSrt(vtt: String): String {
-        val time = Regex("""((?:\d+:)?\d{2}:\d{2})\.(\d{3})\s+-->\s+((?:\d+:)?\d{2}:\d{2})\.(\d{3})""")
-        fun full(t: String) = if (t.count { it == ':' } == 1) "00:$t" else t
-        val out = StringBuilder()
-        var n = 0
-        val blocks = vtt.replace("\r\n", "\n").split(Regex("\n\\s*\n"))
-        for (b in blocks) {
-            val lines = b.lines().filter { it.isNotBlank() }
-            val ti = lines.indexOfFirst { time.containsMatchIn(it) }
-            if (ti < 0) continue
-            val m = time.find(lines[ti])!!
-            val text = lines.drop(ti + 1).joinToString("\n") { it.replace(Regex("<[^>]+>"), "").trim() }.trim()
-            if (text.isEmpty()) continue
-            n++
-            out.append(n).append('\n')
-                .append(full(m.groupValues[1])).append(',').append(m.groupValues[2]).append(" --> ")
-                .append(full(m.groupValues[3])).append(',').append(m.groupValues[4]).append('\n')
-                .append(text).append("\n\n")
-        }
-        return out.toString()
-    }
-
     private fun publish(context: Context, file: File, mime: String): Uri {
         val tree = com.wetube.app.data.Settings.saveTree.value
         if (tree != null) {
@@ -669,7 +629,6 @@ object DownloadQueue {
     fun deleteFile(context: Context, d: DownloadedFile) {
         deleteUri(context, Uri.parse(d.uri))
         LibraryStore.removeDownload(d.id)
-        com.wetube.app.data.OfflineSubs.delete(d.sourceUrl)
         // Playlists keep the episode, pointing back to its online copy.
         LibraryStore.unlinkLocal(d.uri, d.toVideoItem().copy(localUri = null, localIsAudio = false))
     }
