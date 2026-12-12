@@ -144,11 +144,13 @@ object YouTubeRepo {
         }.awaitAll().flatten().distinctBy { it.url }.sortedByDescending { it.uploadedAt }
     }
 
-    /** One search over YouTube, Dailymotion, Odysee and OK.ru together, results mixed. */
+    /** One search over YouTube, Dailymotion, Odysee, OK.ru, VK and archive.org together, results mixed. */
     suspend fun search(query: String): SearchPage = kotlinx.coroutines.coroutineScope {
         val dm = async(Dispatchers.IO) { runCatching { Dailymotion.search(query, 1) }.getOrNull() }
         val od = async(Dispatchers.IO) { runCatching { Odysee.search(query, 0) }.getOrNull() }
         val ok = async(Dispatchers.IO) { runCatching { OkRu.search(query) }.getOrNull() }
+        val vk = async(Dispatchers.IO) { runCatching { Vk.search(query) }.getOrNull() }
+        val ia = async(Dispatchers.IO) { runCatching { Archive.search(query) }.getOrNull() }
         val ytRes = withContext(Dispatchers.IO) {
             runCatching {
                 val handler = yt.searchQHFactory.fromQuery(query, listOf("videos"), "")
@@ -156,10 +158,10 @@ object YouTubeRepo {
                 Triple(map(info.relatedItems), info.nextPage, handler)
             }
         }
-        val d = dm.await(); val o = od.await(); val k = ok.await()
+        val d = dm.await(); val o = od.await(); val k = ok.await(); val v = vk.await(); val a = ia.await()
         val y = ytRes.getOrNull()
-        if (y == null && d == null && o == null && k == null) throw ytRes.exceptionOrNull() ?: Exception(t("تعذّر البحث", "Search failed"))
-        val others = interleave(o?.first ?: emptyList(), k ?: emptyList())
+        if (y == null && d == null && o == null && k == null && v == null && a == null) throw ytRes.exceptionOrNull() ?: Exception(t("تعذّر البحث", "Search failed"))
+        val others = interleave(interleave(o?.first ?: emptyList(), k ?: emptyList()), interleave(v ?: emptyList(), a ?: emptyList()))
         SearchPage(interleave(interleave(y?.first ?: emptyList(), d?.first ?: emptyList()), others), y?.second, y?.third,
             dmNext = if (d?.second == true) 2 else 0, query = query,
             odNext = if (o?.second == true) o.first.size.coerceAtLeast(12) else -1)

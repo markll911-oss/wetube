@@ -184,7 +184,7 @@ object DownloadQueue {
         val work = workDir(context, id).apply { mkdirs() }
         try {
             update(id) { it.copy(state = JobState.RUNNING, stage = t("جارٍ جلب معلومات الفيديو", "Fetching video info"), progress = 0f) }
-            if (Dailymotion.isDm(job.item.url)) { runDailymotion(context, job, work); return }
+            if (com.wetube.app.data.MoreSources.isHls(job.item.url)) { runDailymotion(context, job, work); return }
             if (com.wetube.app.data.MoreSources.isExtra(job.item.url)) { runDirect(context, job, work); return }
             val info = YouTubeRepo.streamInfoBlocking(job.item.url, forceRefresh = true)
             val title = info.name ?: job.item.title
@@ -371,14 +371,14 @@ object DownloadQueue {
         addToChosenPlaylist(id); update(id) { it.copy(state = JobState.DONE, progress = 1f, stage = t("تم الحفظ في ", "Saved to ") + com.wetube.app.data.Settings.describe(com.wetube.app.data.Settings.saveTree.value)) }
     }
 
-    /** Dailymotion: download the HLS segments of the chosen quality, then make an MP4 or MP3. */
+    /** Dailymotion / VK: download the HLS segments of the chosen quality, then make an MP4 or MP3. */
     private fun runDailymotion(context: Context, job: DownloadJob, work: File) {
         val id = job.id
         val progress = { p: Float, stage: String -> update(id) { it.copy(progress = p, stage = stage) } }
-        val meta = Dailymotion.details(job.item.url) ?: job.item
+        val meta = com.wetube.app.data.MoreSources.hlsDetails(job.item.url) ?: job.item
         val title = meta.title.ifBlank { job.item.title }
         update(id) { it.copy(item = it.item.copy(title = title, thumbnail = it.item.thumbnail ?: meta.thumbnail)) }
-        var variants = Dailymotion.variants(Dailymotion.hlsUrl(job.item.url))
+        var variants = Dailymotion.variants(com.wetube.app.data.MoreSources.hlsMaster(job.item.url))
         if (variants.isEmpty()) throw IOException(t("لا توجد جودة متاحة للتحميل", "No downloadable quality available"))
         fun pick(vs: List<Dailymotion.Variant>) = when {
             // MP3 only needs the sound: take a small video stream (same audio).
@@ -423,7 +423,7 @@ object DownloadQueue {
                     if (e is HttpCodeException) {
                         // Links expired (or the network changed): get fresh ones for the same quality.
                         runCatching {
-                            variants = Dailymotion.variants(Dailymotion.hlsUrl(job.item.url))
+                            variants = Dailymotion.variants(com.wetube.app.data.MoreSources.hlsMaster(job.item.url))
                             variant = variants.firstOrNull { it.height == variant.height } ?: pick(variants)
                             val fresh = Dailymotion.segments(variant.url)
                             if (fresh.second.size == segs.size) { init = fresh.first; segs = fresh.second }
