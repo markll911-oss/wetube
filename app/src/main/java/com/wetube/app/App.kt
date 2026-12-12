@@ -28,6 +28,7 @@ class App : Application(), coil.ImageLoaderFactory {
         )
         LibraryStore.init(this)
         com.wetube.app.data.Settings.init(this)
+        Thread { com.wetube.app.data.OfflineSubs.cleanUp() }.start()
         com.wetube.app.download.DownloadQueue.restore(this)
         if (Build.VERSION.SDK_INT >= 26) {
             val nm = getSystemService(NotificationManager::class.java)

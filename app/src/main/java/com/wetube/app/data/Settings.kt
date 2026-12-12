@@ -87,9 +87,7 @@ object Settings {
     val nightOnly = Flag("dl_night_only", false)
     /** Delete downloaded episodes after they are watched to the end. */
     val autoDeleteWatched = Flag("auto_delete_watched", false)
-    /** Save subtitles with downloaded videos so they work offline. */
-    val subsWithDownloads = Flag("subs_with_downloads", true)
-    private val flags = listOf(dataSaver, wifiOnly, nightOnly, autoDeleteWatched, subsWithDownloads)
+    private val flags = listOf(dataSaver, wifiOnly, nightOnly, autoDeleteWatched)
 
     private val _mp3Kbps = MutableStateFlow(192)
     val mp3Kbps: StateFlow<Int> = _mp3Kbps

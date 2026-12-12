@@ -214,8 +214,6 @@ fun SettingsScreen(onBack: () -> Unit = {}) {
                         t("التحميلات تنتظر لين تتصل بواي فاي.", "Downloads wait until you're on Wi-Fi."))
                     FlagRow(Settings.nightOnly, t("التحميل بالليل", "Download at night"),
                         t("التحميلات تبدأ من 12 بالليل لين 6 الصبح. خل التطبيق مفتوح أو بالخلفية.", "Downloads run from midnight to 6 AM. Keep the app open or in the background."))
-                    FlagRow(Settings.subsWithDownloads, t("حمّل الترجمة مع الفيديو", "Save subtitles with videos"),
-                        t("العربي أولاً، وتشتغل بدون إنترنت.", "Arabic first; works offline."))
                     FlagRow(Settings.autoDeleteWatched, t("احذف الحلقات اللي خلصت مشاهدتها", "Delete episodes after watching"),
                         t("يوفر المساحة. الحلقة تبقى في القائمة وتشتغل من النت.", "Saves space. The episode stays in its playlist and plays online."))
                 }

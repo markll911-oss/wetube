@@ -28,19 +28,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
-        // Our subtitles come as plain WebVTT side files (not parsed during extraction).
-        val renderers = object : androidx.media3.exoplayer.DefaultRenderersFactory(this) {
-            override fun buildTextRenderers(
-                context: android.content.Context, output: androidx.media3.exoplayer.text.TextOutput,
-                outputLooper: android.os.Looper, extensionRendererMode: Int,
-                out: java.util.ArrayList<androidx.media3.exoplayer.Renderer>,
-            ) {
-                out.add(androidx.media3.exoplayer.text.TextRenderer(output, outputLooper).also {
-                    it.experimentalSetLegacyDecodingEnabled(true)
-                })
-            }
-        }
-        val player = ExoPlayer.Builder(this, renderers)
+        val player = ExoPlayer.Builder(this)
             .setMediaSourceFactory(WetubeMediaSourceFactory(this))
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
@@ -54,6 +42,9 @@ class PlaybackService : MediaSessionService() {
             .setSeekBackIncrementMs(10_000)
             .setSeekForwardIncrementMs(10_000)
             .build()
+        // No subtitles anywhere in the app.
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
 
         player.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
@@ -141,7 +132,7 @@ class PlaybackService : MediaSessionService() {
                     mediaItems: MutableList<MediaItem>,
                 ): ListenableFuture<MutableList<MediaItem>> = Futures.immediateFuture(
                     mediaItems.map { mi ->
-                        // Downloaded files: rebuild from the saved item (subtitles are added by the source factory).
+                        // Downloaded files: rebuild from the saved item.
                         if (mi.mediaId.startsWith(MediaIds.LOCAL)) mi.toVideoItem()?.toMediaItem(false)?.let { return@map it }
                         val uri = mi.requestMetadata.mediaUri ?: android.net.Uri.parse("wetube://stream")
                         mi.buildUpon().setUri(uri).build()
