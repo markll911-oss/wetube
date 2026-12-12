@@ -1,6 +1,6 @@
 {
-  "version": "5.1",
-  "versionCode": 42,
+  "version": "5.2",
+  "versionCode": 43,
   "apk": "https://raw.githubusercontent.com/markll911-oss/wetube/main/releases/WeTube.apk",
-  "notes": "مصادر جديدة في البحث: Odysee و OK.ru. نتائجها تطلع مع يوتيوب و Dailymotion، وتشتغل وتتحمّل داخل التطبيق."
+  "notes": "مصدرين جديدين في البحث: VK و archive.org. نتائجهم تطلع مع باقي المصادر، وتشتغل وتتحمّل داخل التطبيق."
 }

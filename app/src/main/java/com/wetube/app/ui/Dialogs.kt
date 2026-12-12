@@ -113,10 +113,10 @@ fun DownloadDialog(item: VideoItem, onDismiss: () -> Unit) {
     val playlists by LibraryStore.playlists.collectAsState()
     var target by remember { mutableStateOf(DownloadQueue.lastPlaylistId?.takeIf { id -> LibraryStore.playlists.value.any { it.id == id } }) }
     LaunchedEffect(item.url) {
-        if (com.wetube.app.data.Dailymotion.isDm(item.url)) {
+        if (com.wetube.app.data.MoreSources.isHls(item.url)) {
             runCatching {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    val vs = com.wetube.app.data.Dailymotion.variants(com.wetube.app.data.Dailymotion.hlsUrl(item.url))
+                    val vs = com.wetube.app.data.Dailymotion.variants(com.wetube.app.data.MoreSources.hlsMaster(item.url))
                     buildList {
                         add(DlOption("MP3", t("تحويل الصوت إلى MP3 بجودة ${com.wetube.app.data.Settings.mp3Kbps.value}kbps", "Convert audio to MP3 at ${com.wetube.app.data.Settings.mp3Kbps.value}kbps"), DownloadKind.MP3, 0))
                         vs.filter { it.height > 0 }.forEach { v -> add(DlOption(t("فيديو ${v.height}p", "Video ${v.height}p"), "MP4", DownloadKind.VIDEO, v.height)) }
