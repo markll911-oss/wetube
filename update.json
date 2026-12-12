@@ -1,6 +1,7 @@
 {
-  "version": "5.4",
-  "versionCode": 45,
+  "version": "5.5",
+  "versionCode": 46,
   "apk": "https://raw.githubusercontent.com/markll911-oss/wetube/main/releases/WeTube.apk",
-  "notes": "اسم المصدر يطلع تحت كل فيديو، حتى فيديوهات يوتيوب."
+  "notes": "أول ما تفتح التطبيق، إذا فيه تحديث يطلع لك إشعار بالتغييرات بالعربي والإنجليزي. إعدادات المصادر صارت أونلاين، فلو موقع تغيّر نصلّحه بدون نسخة جديدة. وكل أسبوع يصير فحص تلقائي للمصادر، واللي يتوقف منها ينشال من البحث مؤقتاً ويوصلك إشعار.",
+  "notes_en": "When you open the app, a notification tells you about any new version, with the changes in Arabic and English. Source settings are now online, so a site that changes can be fixed without a new version. Every week the sources are checked automatically; a source that stops is hidden from search for now and you get a notification."
 }
