@@ -1,7 +1,7 @@
 {
-  "version": "6.3",
-  "versionCode": 54,
+  "version": "6.4",
+  "versionCode": 55,
   "apk": "https://raw.githubusercontent.com/markll911-oss/wetube/main/releases/WeTube.apk",
-  "notes": "بحث الأفلام والمسلسلات مرتّب: الفيديوهات الطويلة أول، بعدها المقاطع العادية، وآخر شي المقاطع القصيرة.",
-  "notes_en": "Movie and series searches are ordered: long videos first, then normal clips, and short clips last."
+  "notes": "زر «إصلاح الحلقات الغلط» في قوائم المسلسلات: يلقى الحلقات اللي من مسلسل ثاني أو مقاطع قصيرة، ويدوّر الحلقة الصح في مصادر ثانية ويستبدلها (والمحمّلة تنحذف وتتحمّل الصح بدالها). وقائمة الحلقات صارت تستبعد المقاطع اللي طولها غريب.",
+  "notes_en": "\"Fix wrong episodes\" button in series playlists: finds episodes from another series or short clips, looks for the right episode on other sources and replaces it (downloaded ones are deleted and the right one is downloaded). Episode lists now leave out videos with an odd length."
 }
