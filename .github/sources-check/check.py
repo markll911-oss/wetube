@@ -34,8 +34,12 @@ def odysee():
 
 def okru():
     site = host("okru.site", "https://ok.ru")
-    page = get(site + "/video/search/" + urllib.parse.quote(Q))
-    props = re.search(r'<video-search-result[^>]*data-props="([^"]+)"', page).group(1)
+    # A very short query sometimes gets a sign-in page instead of results, so try a few searches.
+    props = None
+    for q in [Q, "باب الحارة", "film"]:
+        m = re.search(r'<video-search-result[^>]*data-props="([^"]+)"', get(site + "/video/search/" + urllib.parse.quote(q)))
+        if m: props = m.group(1); break
+    if props is None: raise Exception("no search results")
     vid = json.loads(html.unescape(props))["videos"]["list"][0]["movie"]["id"]
     emb = get(site + "/videoembed/" + vid)
     o = json.loads(html.unescape(re.search(r'data-options="([^"]+)"', emb).group(1)))
