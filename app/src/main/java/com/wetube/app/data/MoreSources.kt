@@ -95,7 +95,7 @@ object MoreSources {
 }
 
 object Odysee {
-    private const val PROXY = "https://api.na-backend.odysee.com/api/v1/proxy"
+    private val PROXY get() = SourceStatus.host("odysee.api", "https://api.na-backend.odysee.com/api/v1/proxy")
 
     fun isOd(url: String?): Boolean = url != null && url.contains("odysee.com/")
 
@@ -153,7 +153,7 @@ object Odysee {
 
     /** One page of search results; [from] is the offset of the first result. Second value = more results exist. */
     fun search(query: String, from: Int, size: Int = 12): Pair<List<VideoItem>, Boolean> {
-        val url = "https://lighthouse.odysee.tv/search".toHttpUrl().newBuilder()
+        val url = (SourceStatus.host("odysee.search", "https://lighthouse.odysee.tv") + "/search").toHttpUrl().newBuilder()
             .addQueryParameter("s", query).addQueryParameter("size", size.toString()).addQueryParameter("from", from.toString())
             .addQueryParameter("claimType", "file").addQueryParameter("mediaType", "video").addQueryParameter("nsfw", "false").build()
         val arr = JSONArray(MoreSources.text(url.toString()))
@@ -200,7 +200,7 @@ object OkRu {
     fun meta(url: String): Meta {
         val id = idOf(url) ?: throw IOException(t("رابط OK.ru غير صالح", "Invalid OK.ru link"))
         cache[id]?.let { (time, m) -> if (System.currentTimeMillis() - time < 30 * 60 * 1000) return m }
-        val page = MoreSources.text("https://ok.ru/videoembed/$id")
+        val page = MoreSources.text(SourceStatus.host("okru.site", "https://ok.ru") + "/videoembed/$id")
         val opts = Regex("data-options=\"([^\"]+)\"").find(page)?.groupValues?.get(1)
             ?: throw IOException(t("الفيديو غير متاح", "Video unavailable"))
         val fv = JSONObject(MoreSources.unescapeHtml(opts)).getJSONObject("flashvars")
@@ -227,7 +227,7 @@ object OkRu {
 
     /** First page of search results (OK.ru shows about 20). */
     fun search(query: String): List<VideoItem> {
-        val page = MoreSources.text("https://ok.ru/video/search/" + java.net.URLEncoder.encode(query, "UTF-8").replace("+", "%20"))
+        val page = MoreSources.text(SourceStatus.host("okru.site", "https://ok.ru") + "/video/search/" + java.net.URLEncoder.encode(query, "UTF-8").replace("+", "%20"))
         val props = Regex("<video-search-result[^>]*data-props=\"([^\"]+)\"").find(page)?.groupValues?.get(1) ?: return emptyList()
         val list = JSONObject(MoreSources.unescapeHtml(props)).optJSONObject("videos")?.optJSONArray("list") ?: return emptyList()
         return (0 until list.length()).mapNotNull { i ->
@@ -246,8 +246,8 @@ object OkRu {
 }
 
 object Vk {
-    private const val SITE = "https://vkvideo.ru"
-    private val XHR = mapOf("X-Requested-With" to "XMLHttpRequest", "Origin" to SITE, "Referer" to "$SITE/")
+    private val SITE get() = SourceStatus.host("vk.site", "https://vkvideo.ru")
+    private val XHR get() = mapOf("X-Requested-With" to "XMLHttpRequest", "Origin" to SITE, "Referer" to "$SITE/")
 
     fun isVk(url: String?): Boolean = url != null && Regex("(?:^|//|\\.)(?:vk\\.com|vk\\.ru|vkvideo\\.ru)/").containsMatchIn(url) && idOf(url) != null
 
@@ -335,7 +335,7 @@ object Archive {
     private val cache = java.util.concurrent.ConcurrentHashMap<String, Item>()
 
     private fun item(id: String): Item = cache[id] ?: run {
-        val o = JSONObject(MoreSources.text("https://archive.org/metadata/" + enc(id)))
+        val o = JSONObject(MoreSources.text(SourceStatus.host("archive.site", "https://archive.org") + "/metadata/" + enc(id)))
         val md = o.optJSONObject("metadata") ?: throw IOException(t("الفيديو غير متاح", "Video unavailable"))
         val files = o.optJSONArray("files") ?: JSONArray()
         val all = (0 until files.length()).map { files.getJSONObject(it) }
@@ -383,7 +383,7 @@ object Archive {
 
     /** First page of results; items with several episodes give one result per episode (up to 40 results). */
     fun search(query: String): List<VideoItem> {
-        val url = "https://archive.org/advancedsearch.php".toHttpUrl().newBuilder()
+        val url = (SourceStatus.host("archive.site", "https://archive.org") + "/advancedsearch.php").toHttpUrl().newBuilder()
             .addQueryParameter("q", "($query) AND mediatype:(movies)")
             .addQueryParameter("fl[]", "identifier").addQueryParameter("sort[]", "downloads desc")
             .addQueryParameter("rows", "10").addQueryParameter("page", "1").addQueryParameter("output", "json").build()

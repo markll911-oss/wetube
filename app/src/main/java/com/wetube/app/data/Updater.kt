@@ -16,7 +16,10 @@ import okhttp3.Request
 import org.json.JSONObject
 import java.io.File
 
-data class UpdateInfo(val version: String, val apkUrl: String, val notes: String)
+data class UpdateInfo(val version: String, val apkUrl: String, val notesAr: String, val notesEn: String = "") {
+    /** Both languages, Arabic first. */
+    val notes: String get() = listOf(notesAr, notesEn).filter { it.isNotBlank() }.joinToString("\n\n")
+}
 
 /** Checks the project's GitHub releases for a newer APK and installs it. */
 object Updater {
@@ -40,11 +43,12 @@ object Updater {
     }
 
     /** Returns the newer release, or null if up to date. */
-    suspend fun check(context: Context, manual: Boolean): UpdateInfo? = withContext(Dispatchers.IO) {
+    suspend fun check(context: Context, manual: Boolean, onOpen: Boolean = false): UpdateInfo? = withContext(Dispatchers.IO) {
         val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
-        if (!manual && System.currentTimeMillis() - prefs.getLong(PREF_LAST, 0) < 6 * 3600_000L) return@withContext _available.value
+        if (!manual && !onOpen && System.currentTimeMillis() - prefs.getLong(PREF_LAST, 0) < 6 * 3600_000L) return@withContext _available.value
         if (manual) _status.value = t("جارٍ البحث عن تحديث…", "Checking for updates…")
-        val result = runCatching { runCatching { fromReleases() }.getOrNull() ?: fromManifest() }
+        // update.json first: it has the notes in both languages.
+        val result = runCatching { runCatching { fromManifest() }.getOrNull() ?: fromReleases() }
         prefs.edit().putLong(PREF_LAST, System.currentTimeMillis()).apply()
         result.onSuccess { info ->
             _available.value = info
@@ -61,7 +65,7 @@ object Updater {
             if (!r.isSuccessful) throw Exception("HTTP ${r.code}")
             val o = JSONObject(r.body.string())
             val v = o.optString("version"); val apk = o.optString("apk")
-            if (apk.isNotBlank() && isNewer(v)) UpdateInfo(v.trimStart('v'), apk, o.optString("notes")) else null
+            if (apk.isNotBlank() && isNewer(v)) UpdateInfo(v.trimStart('v'), apk, o.optString("notes"), o.optString("notes_en")) else null
         }
     }
 

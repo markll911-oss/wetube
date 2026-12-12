@@ -1,0 +1,19 @@
+name: Weekly source check
+on:
+  schedule:
+    - cron: '17 6 * * 5'   # every Friday
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 .github/sources-check/check.py
+      - name: Publish status for the app
+        run: |
+          mkdir /tmp/out && cp status.json /tmp/out/
+          cd /tmp/out && git init -q && git checkout -q -b source-status
+          git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Source status $(date -u +%F)"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}" source-status
