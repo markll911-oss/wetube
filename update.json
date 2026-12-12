@@ -1,6 +1,6 @@
 {
-  "version": "5.0",
-  "versionCode": 41,
+  "version": "5.1",
+  "versionCode": 42,
   "apk": "https://raw.githubusercontent.com/markll911-oss/wetube/main/releases/WeTube.apk",
-  "notes": "شلنا الترجمة من كل التطبيق: زر CC، تحميل الترجمة، وخيارها في الإعدادات. الحلقات المحمّلة تشتغل بدون أي ترجمة."
+  "notes": "مصادر جديدة في البحث: Odysee و OK.ru. نتائجها تطلع مع يوتيوب و Dailymotion، وتشتغل وتتحمّل داخل التطبيق."
 }
