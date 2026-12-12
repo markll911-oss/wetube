@@ -1,7 +1,7 @@
 {
-  "version": "6.2",
-  "versionCode": 53,
+  "version": "6.3",
+  "versionCode": 54,
   "apk": "https://raw.githubusercontent.com/markll911-oss/wetube/main/releases/WeTube.apk",
-  "notes": "ملء الشاشة مثل يوتيوب: في وضع الشاشة الكاملة، كبّر بإصبعين والصورة تمتلي الشاشة كلها، وصغّر بإصبعين ترجع لحجمها الأصلي. والفيديو صار يستخدم المساحة اللي جنب الكاميرا.",
-  "notes_en": "Fill the screen like YouTube: in full screen, spread two fingers to fill the whole screen, pinch to go back to the original size. Video now also uses the area beside the camera notch."
+  "notes": "بحث الأفلام والمسلسلات مرتّب: الفيديوهات الطويلة أول، بعدها المقاطع العادية، وآخر شي المقاطع القصيرة.",
+  "notes_en": "Movie and series searches are ordered: long videos first, then normal clips, and short clips last."
 }
