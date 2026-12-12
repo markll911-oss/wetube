@@ -60,6 +60,15 @@ object Settings {
         _autoUpdate.value = on
     }
 
+    private const val KEY_AUTOPLAY = "autoplay_next"
+    private val _autoplay = MutableStateFlow(true)
+    /** When the last video in the queue ends, play the next episode or a related video (like YouTube). */
+    val autoplay: StateFlow<Boolean> = _autoplay
+    fun setAutoplay(context: Context, on: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_AUTOPLAY, on).apply()
+        _autoplay.value = on
+    }
+
     private const val KEY_SPONSOR = "sponsorblock"
     private val _sponsorBlock = MutableStateFlow(true)
     /** Skip sponsor/intro/outro segments marked by the SponsorBlock community. */
@@ -103,6 +112,7 @@ object Settings {
         isEnglish = p.getBoolean(KEY_LANG, false)
         _accent.value = p.getInt(KEY_ACCENT, 0)
         _autoUpdate.value = p.getBoolean(KEY_AUTO_UPDATE, true)
+        _autoplay.value = p.getBoolean(KEY_AUTOPLAY, true)
         _sponsorBlock.value = p.getBoolean(KEY_SPONSOR, true)
         flags.forEach { it.flow.value = p.getBoolean(it.key, it.def) }
     }

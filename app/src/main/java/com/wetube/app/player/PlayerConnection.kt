@@ -11,6 +11,7 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.wetube.app.data.VideoItem
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 
 /** The app's handle on the player that lives in [PlaybackService]. */
@@ -51,7 +52,52 @@ object PlayerConnection {
             .build()
     }
 
+    private val autoScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
+    @Volatile private var autoFor: String? = null
+    /** The video autoplay put at the end of the queue (replaced when the full episode list arrives). */
+    @Volatile private var autoAdded: String? = null
+    /** Videos played in this session, so autoplay does not go back to them. */
+    private val played = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
+
+    /**
+     * Autoplay (like YouTube): while the last video in the queue plays, line up what comes next, so it starts by
+     * itself when this one ends. A series episode gets the next episode; anything else (a song, a video) gets the
+     * first related video not played yet.
+     */
+    private fun autoNext(p: Player) {
+        val cur = p.currentMediaItem?.toVideoItem() ?: return
+        if (cur.url.isNotBlank()) played.add(cur.url)
+        if (!com.wetube.app.data.Settings.autoplay.value || cur.isLocal || cur.url.isBlank()) return
+        if (p.mediaItemCount == 0 || p.currentMediaItemIndex != p.mediaItemCount - 1) return
+        if (p.repeatMode != Player.REPEAT_MODE_OFF) return
+        if (autoFor == cur.url) return
+        autoFor = cur.url
+        val audio = p.currentMediaItem?.mediaId?.let { MediaIds.isAudioOnly(it) } ?: false
+        autoScope.launch {
+            val next = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { pickNext(cur) }.getOrNull() } ?: return@launch
+            val c = _controller.value ?: return@launch
+            // Still on the same video and still the last one? Then queue the next.
+            if (c.currentMediaItem?.toVideoItem()?.url != cur.url || c.currentMediaItemIndex != c.mediaItemCount - 1) return@launch
+            c.addMediaItem(offline(next, audio).toMediaItem(audio))
+            autoAdded = next.url
+        }
+    }
+
+    private suspend fun pickNext(cur: VideoItem): VideoItem? {
+        val ep = com.wetube.app.data.Episodes.number(cur.title)
+        if (ep != null) {
+            val eps = com.wetube.app.data.Episodes.find(cur, rounds = 2, fillGaps = false)
+            eps.firstOrNull { it.first > ep }?.second?.let { return it }
+        }
+        val related = if (com.wetube.app.data.MoreSources.isExtra(cur.url) || com.wetube.app.data.Dailymotion.isDm(cur.url))
+            com.wetube.app.data.YouTubeRepo.search(cur.title.take(60)).items
+        else com.wetube.app.data.YouTubeRepo.related(com.wetube.app.data.YouTubeRepo.streamInfo(cur.url))
+        val queued = queue().mapNotNull { it.toVideoItem()?.url }.toSet()
+        return related.firstOrNull { it.url.isNotBlank() && it.url != cur.url && it.url !in played && it.url !in queued && it.durationSec != 0L }
+    }
+
     private fun refresh(p: Player) {
+        autoNext(p)
         val item = p.currentMediaItem
         _state.value = PlayerUiState(
             current = item?.toVideoItem(),
@@ -106,6 +152,9 @@ object PlayerConnection {
         val c = _controller.value ?: return
         if (following.isEmpty()) return
         if (c.currentMediaItem?.toVideoItem()?.url != currentUrl) return
+        // Autoplay may already have queued one video after this episode: swap it for the episode list.
+        if (c.currentMediaItemIndex == c.mediaItemCount - 2 && autoAdded != null &&
+            c.getMediaItemAt(c.mediaItemCount - 1).toVideoItem()?.url == autoAdded) c.removeMediaItem(c.mediaItemCount - 1)
         if (c.currentMediaItemIndex != c.mediaItemCount - 1) return
         val audio = c.currentMediaItem?.mediaId?.let { MediaIds.isAudioOnly(it) } ?: false
         c.addMediaItems(following.map { offline(it, audio).toMediaItem(audio) })
