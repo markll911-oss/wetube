@@ -70,6 +70,27 @@ import com.wetube.app.data.YouTubeRepo
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+private val moviesWords = Regex(
+    "فيلم|افلام|أفلام|مسلسل|مسلسلات|حلقة|حلقه|الحلقة|الحلقه|سهرة|سهره|movie|film|series|episode|drama|season|web ?series",
+    RegexOption.IGNORE_CASE,
+)
+
+/** A search for movies or series: the words say so, or the results are episodes of a series. */
+private fun isMoviesQuery(q: String, results: List<VideoItem>) =
+    moviesWords.containsMatchIn(q) || results.count { com.wetube.app.data.Episodes.number(it.title) != null } >= 3
+
+/**
+ * Movies and series searches: long videos first (20 minutes or more), then normal clips, and short clips
+ * (under 4 minutes) last, each group in the order the search found them. Live or unknown length goes with the clips.
+ */
+private fun byLength(items: List<VideoItem>): List<VideoItem> = items.sortedBy { v ->
+    when {
+        v.durationSec >= 20 * 60 -> 0
+        v.durationSec in 1 until 4 * 60 -> 2
+        else -> 1
+    }
+}
+
 /** Search + home feed. State lives here so it survives switching tabs. */
 class HomeState {
     var query by mutableStateOf("")
@@ -299,7 +320,7 @@ fun HomeScreen(state: HomeState, actions: VideoActions, onOpen: (VideoItem) -> U
                 val list = if (showingSearch) state.results.let { r ->
                     // "Full episodes": hide clips under 20 minutes (videos with unknown length stay).
                     if (state.fullOnly) r.filter { it.durationSec < 0 || it.durationSec >= 20 * 60 } else r
-                } else (state.trending ?: emptyList())
+                }.let { r -> if (isMoviesQuery(state.shownQuery, r)) byLength(r) else r } else (state.trending ?: emptyList())
                 val phone = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = 340.dp),
