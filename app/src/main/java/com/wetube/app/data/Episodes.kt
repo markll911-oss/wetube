@@ -115,8 +115,35 @@ object Episodes {
                     } finally { sem.release() }
                 }
             }.forEach { it.await() }
+            // Episodes after the last one found (YouTube may stop part-way): keep searching every source,
+            // a few numbers at a time, until two rounds in a row find nothing.
+            var next = (found.keys.maxOrNull() ?: n) + 1
+            var empty = 0
+            while (empty < 2 && next <= 300) {
+                val batch = (next until next + 3).toList()
+                batch.map { ep ->
+                    this@coroutineScope.async(kotlinx.coroutines.Dispatchers.IO) {
+                        val q = if (arabic) "$name الحلقة $ep" else "$name episode $ep"
+                        runCatching { YouTubeRepo.search(q) }.getOrNull()?.items?.forEach { consider(it, ep) }
+                    }
+                }.forEach { it.await() }
+                if (batch.none { found.containsKey(it) }) { empty++; next += 3 } else { empty = 0; next = found.keys.max() + 1 }
+                emit()
+            }
         }
         if (found.size >= 2) sorted() else emptyList()
+    }
+
+    /** One episode of the same series by its number, from any source (null when none matches). */
+    suspend fun findEpisode(current: VideoItem, ep: Int): VideoItem? {
+        val key = seriesKey(current.title)
+        if (key.isEmpty()) return null
+        val arabic = Regex("[\\u0600-\\u06FF]").containsMatchIn(current.title)
+        val name = key.joinToString(" ")
+        val q = if (arabic) "$name الحلقة $ep" else "$name episode $ep"
+        val items = runCatching { YouTubeRepo.search(q) }.getOrNull()?.items ?: return null
+        return items.filter { number(it.title) == ep && similar(key, seriesKey(it.title)) }
+            .minByOrNull { (if (current.uploader.isNotBlank() && it.uploader == current.uploader) 0 else 1) }
     }
 
     /** A readable series name from an episode title ("مسلسل X الحلقة 5 مترجمة" → "مسلسل X"). */
