@@ -1,7 +1,7 @@
 {
-  "version": "5.9",
-  "versionCode": 50,
+  "version": "6.0",
+  "versionCode": 51,
   "apk": "https://raw.githubusercontent.com/markll911-oss/wetube/main/releases/WeTube.apk",
-  "notes": "مصدر بديل تلقائي: لو يوتيوب رفض فيديو أو حلقة (تشغيل أو تحميل)، التطبيق يدوّرها في Dailymotion و OK.ru و VK و Odysee ويكمل منها.",
-  "notes_en": "Automatic backup source: if YouTube refuses a video or episode (playing or downloading), the app looks for it on Dailymotion, OK.ru, VK and Odysee and uses that."
+  "notes": "المسلسلات: إذا يوتيوب ما عنده كل الحلقات، التطبيق يكمل يدوّر الباقي في المصادر الثانية (Dailymotion و OK.ru و VK و Odysee)، والتشغيل التلقائي يلقى الحلقة اللي بعدها من أي مصدر.",
+  "notes_en": "Series: if YouTube doesn't have every episode, the app keeps looking for the rest on the other sources (Dailymotion, OK.ru, VK, Odysee), and autoplay finds the next episode from any source."
 }
