@@ -52,6 +52,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.input.key.Key
@@ -81,6 +82,8 @@ class HomeState {
     var trending by mutableStateOf<List<VideoItem>?>(null)
     var feed by mutableStateOf<List<VideoItem>?>(null)
     var feedFor by mutableStateOf<List<String>>(emptyList())
+    /** Hide short clips in search results (keep videos of 20 minutes or more). */
+    var fullOnly by mutableStateOf(false)
 }
 
 @Composable
@@ -128,7 +131,7 @@ fun HomeScreen(state: HomeState, actions: VideoActions, onOpen: (VideoItem) -> U
         state.error = null
         scope.launch {
             runCatching { YouTubeRepo.search(text) }
-                .onSuccess { state.page = it; state.results = it.items }
+                .onSuccess { state.page = it; state.results = com.wetube.app.data.dedupe(it.items) }
                 .onFailure { state.error = it.message ?: t("تعذّر البحث", "Search failed"); state.results = emptyList() }
             state.loading = false
             grid.scrollToItem(0)
@@ -140,7 +143,7 @@ fun HomeScreen(state: HomeState, actions: VideoActions, onOpen: (VideoItem) -> U
                 val more = runCatching { YouTubeRepo.searchMore(cur) }.getOrNull() ?: return@repeat
                 if (state.shownQuery != text) return@repeat
                 state.page = more; pg = more
-                state.results = (state.results + more.items).distinctBy { v -> v.url }
+                state.results = com.wetube.app.data.dedupe(state.results + more.items)
             }
         }
     }
@@ -153,7 +156,7 @@ fun HomeScreen(state: HomeState, actions: VideoActions, onOpen: (VideoItem) -> U
         scope.launch {
             runCatching { YouTubeRepo.searchMore(p) }.onSuccess {
                 state.page = it
-                state.results = (state.results + it.items).distinctBy { v -> v.url }
+                state.results = com.wetube.app.data.dedupe(state.results + it.items)
             }
             state.loadingMore = false
         }
@@ -289,7 +292,10 @@ fun HomeScreen(state: HomeState, actions: VideoActions, onOpen: (VideoItem) -> U
             }
             else -> {
                 val showingSearch = state.shownQuery.isNotEmpty()
-                val list = if (showingSearch) state.results else (state.trending ?: emptyList())
+                val list = if (showingSearch) state.results.let { r ->
+                    // "Full episodes": hide clips under 20 minutes (videos with unknown length stay).
+                    if (state.fullOnly) r.filter { it.durationSec < 0 || it.durationSec >= 20 * 60 } else r
+                } else (state.trending ?: emptyList())
                 val phone = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = 340.dp),
@@ -301,6 +307,12 @@ fun HomeScreen(state: HomeState, actions: VideoActions, onOpen: (VideoItem) -> U
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 SectionTitle(t("نتائج: ${state.shownQuery}", "Results: ${state.shownQuery}"), Modifier.weight(1f))
+                                androidx.compose.material3.FilterChip(
+                                    selected = state.fullOnly,
+                                    onClick = { state.fullOnly = !state.fullOnly },
+                                    label = { Text(t("حلقات كاملة", "Full episodes")) },
+                                    leadingIcon = if (state.fullOnly) { { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Default.Check, null, Modifier.size(18.dp)) } } else null,
+                                )
                                 TextButton(onClick = { state.shownQuery = ""; state.query = ""; state.results = emptyList() }) { Text(t("الرئيسية", "Home")) }
                             }
                         }

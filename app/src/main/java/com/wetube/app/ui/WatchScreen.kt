@@ -184,6 +184,9 @@ fun WatchScreen(actions: VideoActions, onOpen: (VideoItem) -> Unit, fullscreen: 
         if (episodes.any { it.second.url == c.url }) return@LaunchedEffect
         episodes = emptyList()
         episodes = com.wetube.app.data.Episodes.find(c) { partial -> episodes = partial }.ifEmpty { episodes }
+        // Opened on its own (e.g. from search): the next episodes follow automatically.
+        val i = episodes.indexOfFirst { it.second.url == c.url }
+        if (i >= 0) com.wetube.app.player.PlayerConnection.continueSeries(c.url, episodes.drop(i + 1).map { it.second })
     }
 
     LaunchedEffect(cur?.url) {
