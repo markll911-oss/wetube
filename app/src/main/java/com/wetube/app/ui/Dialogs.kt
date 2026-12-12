@@ -125,6 +125,19 @@ fun DownloadDialog(item: VideoItem, onDismiss: () -> Unit) {
             }.onSuccess { options = it }.onFailure { error = it.message ?: t("تعذّر جلب المعلومات", "Could not load details") }
             return@LaunchedEffect
         }
+        if (com.wetube.app.data.MoreSources.isExtra(item.url)) {
+            runCatching {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val fs = com.wetube.app.data.MoreSources.files(item.url)
+                    if (fs.isEmpty()) throw java.io.IOException(t("لا توجد جودة متاحة للتحميل", "No downloadable quality available"))
+                    buildList {
+                        add(DlOption("MP3", t("تحويل الصوت إلى MP3 بجودة ${com.wetube.app.data.Settings.mp3Kbps.value}kbps", "Convert audio to MP3 at ${com.wetube.app.data.Settings.mp3Kbps.value}kbps"), DownloadKind.MP3, 0))
+                        fs.distinctBy { it.height }.forEach { f -> add(DlOption(if (f.height > 0) t("فيديو ${f.height}p", "Video ${f.height}p") else t("فيديو", "Video"), "MP4", DownloadKind.VIDEO, f.height)) }
+                    }
+                }
+            }.onSuccess { options = it }.onFailure { error = it.message ?: t("تعذّر جلب المعلومات", "Could not load details") }
+            return@LaunchedEffect
+        }
         runCatching {
             val info = YouTubeRepo.streamInfo(item.url)
             val heights = (Streams.avcVideoOnly(info, 2160).map { it.height } + Streams.muxed(info).map { it.height })

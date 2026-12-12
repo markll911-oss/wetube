@@ -70,6 +70,11 @@ class WetubeMediaSourceFactory(context: Context) : MediaSource.Factory {
             val hls = com.wetube.app.data.Dailymotion.hlsUrl(url)
             return defaultFactory.createMediaSource(item.buildUpon().setUri(hls).setMimeType(MimeTypes.APPLICATION_M3U8).build())
         }
+        if (com.wetube.app.data.MoreSources.isExtra(url)) {
+            // Odysee / OK.ru: play the source's own file or HLS playlist.
+            val (link, hls) = com.wetube.app.data.MoreSources.playUrl(url)
+            return defaultFactory.createMediaSource(item.buildUpon().setUri(link).setMimeType(if (hls) MimeTypes.APPLICATION_M3U8 else null).build())
+        }
         val info = YouTubeRepo.streamInfoBlocking(url, forceRefresh)
         val b = item.buildUpon()
 

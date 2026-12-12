@@ -199,6 +199,14 @@ fun WatchScreen(actions: VideoActions, onOpen: (VideoItem) -> Unit, fullscreen: 
             loading = false
             return@LaunchedEffect
         }
+        if (com.wetube.app.data.MoreSources.isExtra(url)) {
+            // Odysee / OK.ru: details from the source itself; related videos = a search by the title.
+            val d = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.wetube.app.data.MoreSources.details(url) }
+            details = d?.let { it.copy(thumbnail = it.thumbnail ?: cur.thumbnail, uploader = it.uploader.ifBlank { cur.uploader }, viewCount = if (it.viewCount >= 0) it.viewCount else cur.viewCount) }
+            related = runCatching { YouTubeRepo.search((d?.title ?: cur.title).take(60)).items.filter { it.url != url }.take(20) }.getOrDefault(emptyList())
+            loading = false
+            return@LaunchedEffect
+        }
         runCatching { YouTubeRepo.streamInfo(url) }.onSuccess { info ->
             related = YouTubeRepo.related(info)
             details = YouTubeRepo.toItem(info)
@@ -325,7 +333,7 @@ private fun InfoBlock(item: VideoItem?, audioOnly: Boolean, repeatMode: Int, shu
     Column(Modifier.padding(vertical = 10.dp)) {
         Text(item.title, fontSize = 18.sp, fontWeight = FontWeight.Bold, lineHeight = 24.sp)
         val meta = listOf(compactViews(item.viewCount).let { if (it.isEmpty()) "" else t("$it مشاهدة", "$it views") }, shortAge(item),
-            if (com.wetube.app.data.Dailymotion.isDm(item.url)) "Dailymotion" else "").filter { it.isNotBlank() }.joinToString("  ·  ")
+            com.wetube.app.data.MoreSources.label(item.url)).filter { it.isNotBlank() }.joinToString("  ·  ")
         if (meta.isNotBlank()) Text(meta, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
         // Channel row: avatar, name, subscribe.
         if (item.uploader.isNotBlank()) Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {

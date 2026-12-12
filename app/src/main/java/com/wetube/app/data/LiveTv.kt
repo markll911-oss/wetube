@@ -48,6 +48,6 @@ object LiveTv {
         var page = YouTubeRepo.search(q)
         val out = page.items.filter(::isLiveNow).toMutableList()
         if (page.hasMore) runCatching { YouTubeRepo.searchMore(page) }.getOrNull()?.let { out += it.items.filter(::isLiveNow) }
-        out.filterNot { Dailymotion.isDm(it.url) }
+        out.filterNot { Dailymotion.isDm(it.url) || MoreSources.isExtra(it.url) }
     }.getOrDefault(emptyList())
 }

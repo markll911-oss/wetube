@@ -19,7 +19,9 @@ class SearchPage(
     val items: List<VideoItem>, val next: Page?, val handler: SearchQueryHandler?,
     /** Next Dailymotion page to load (0 = no more). */
     val dmNext: Int = 0, val query: String = "",
-) { val hasMore get() = next != null || dmNext > 0 }
+    /** Offset of the next Odysee page (-1 = no more). */
+    val odNext: Int = -1,
+) { val hasMore get() = next != null || dmNext > 0 || odNext >= 0 }
 
 /** Mixes two result lists evenly so both sources show up together. */
 fun interleave(a: List<VideoItem>, b: List<VideoItem>): List<VideoItem> {
@@ -142,9 +144,11 @@ object YouTubeRepo {
         }.awaitAll().flatten().distinctBy { it.url }.sortedByDescending { it.uploadedAt }
     }
 
-    /** One search over YouTube and Dailymotion together, results mixed. */
+    /** One search over YouTube, Dailymotion, Odysee and OK.ru together, results mixed. */
     suspend fun search(query: String): SearchPage = kotlinx.coroutines.coroutineScope {
         val dm = async(Dispatchers.IO) { runCatching { Dailymotion.search(query, 1) }.getOrNull() }
+        val od = async(Dispatchers.IO) { runCatching { Odysee.search(query, 0) }.getOrNull() }
+        val ok = async(Dispatchers.IO) { runCatching { OkRu.search(query) }.getOrNull() }
         val ytRes = withContext(Dispatchers.IO) {
             runCatching {
                 val handler = yt.searchQHFactory.fromQuery(query, listOf("videos"), "")
@@ -152,24 +156,30 @@ object YouTubeRepo {
                 Triple(map(info.relatedItems), info.nextPage, handler)
             }
         }
-        val d = dm.await()
+        val d = dm.await(); val o = od.await(); val k = ok.await()
         val y = ytRes.getOrNull()
-        if (y == null && d == null) throw ytRes.exceptionOrNull() ?: Exception(t("تعذّر البحث", "Search failed"))
-        SearchPage(interleave(y?.first ?: emptyList(), d?.first ?: emptyList()), y?.second, y?.third,
-            dmNext = if (d?.second == true) 2 else 0, query = query)
+        if (y == null && d == null && o == null && k == null) throw ytRes.exceptionOrNull() ?: Exception(t("تعذّر البحث", "Search failed"))
+        val others = interleave(o?.first ?: emptyList(), k ?: emptyList())
+        SearchPage(interleave(interleave(y?.first ?: emptyList(), d?.first ?: emptyList()), others), y?.second, y?.third,
+            dmNext = if (d?.second == true) 2 else 0, query = query,
+            odNext = if (o?.second == true) o.first.size.coerceAtLeast(12) else -1)
     }
 
     suspend fun searchMore(prev: SearchPage): SearchPage = kotlinx.coroutines.coroutineScope {
         val dm = async(Dispatchers.IO) {
             if (prev.dmNext > 0) runCatching { Dailymotion.search(prev.query, prev.dmNext) }.getOrNull() else null
         }
+        val od = async(Dispatchers.IO) {
+            if (prev.odNext >= 0) runCatching { Odysee.search(prev.query, prev.odNext) }.getOrNull() else null
+        }
         val y = withContext(Dispatchers.IO) {
             val h = prev.handler; val p = prev.next
             if (h != null && p != null) runCatching { SearchInfo.getMoreItems(yt, h, p) }.getOrNull() else null
         }
-        val d = dm.await()
-        SearchPage(interleave(y?.items?.let { map(it) } ?: emptyList(), d?.first ?: emptyList()),
-            y?.nextPage, prev.handler, dmNext = if (d?.second == true) prev.dmNext + 1 else 0, query = prev.query)
+        val d = dm.await(); val o = od.await()
+        SearchPage(interleave(interleave(y?.items?.let { map(it) } ?: emptyList(), d?.first ?: emptyList()), o?.first ?: emptyList()),
+            y?.nextPage, prev.handler, dmNext = if (d?.second == true) prev.dmNext + 1 else 0, query = prev.query,
+            odNext = if (o?.second == true) prev.odNext + 12 else -1)
     }
 
     suspend fun suggestions(query: String): List<String> = withContext(Dispatchers.IO) {
@@ -234,6 +244,7 @@ object YouTubeRepo {
     fun normalizeVideoUrl(text: String): String? {
         val link = Regex("https?://\\S+").find(text)?.value ?: return null
         if (Dailymotion.isDm(link)) return Dailymotion.idOf(link)?.let { Dailymotion.urlOf(it) }
+        if (MoreSources.isExtra(link)) return MoreSources.normalize(link)
         return runCatching {
             val lh = yt.streamLHFactory
             if (lh.acceptUrl(link)) lh.fromUrl(link).url else null
