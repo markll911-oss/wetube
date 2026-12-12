@@ -1,7 +1,7 @@
 {
-  "version": "6.7",
-  "versionCode": 58,
+  "version": "6.8",
+  "versionCode": 59,
   "apk": "https://raw.githubusercontent.com/markll911-oss/wetube/main/releases/WeTube.apk",
-  "notes": "زر الإيقاف والإلغاء في التحميلات صار يوقف على طول، حتى وقت دمج الصوت مع الفيديو. ولو التطبيق علّق، يعرض لك في المرة الجاية تقرير التعليق عشان تنسخه وترسله.",
-  "notes_en": "Pause and cancel in downloads now stop right away, even while joining audio and video. If the app freezes, the freeze report is shown next time so you can copy and send it."
+  "notes": "إصلاح تعليق التطبيق وقت التحميل: نسبة التحميل كانت تتحدّث مئات المرات بالثانية وتثقّل الشاشة، الحين تتحدّث مرتين بالثانية.",
+  "notes_en": "Fixed the app freezing while downloading: download progress was updating hundreds of times a second and overloading the screen; it now updates twice a second."
 }
