@@ -58,6 +58,7 @@ fun SettingsScreen(onBack: () -> Unit = {}) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val moveStatus by com.wetube.app.download.DownloadQueue.moveStatus.collectAsState()
     val autoUpdate by Settings.autoUpdate.collectAsState()
+    val autoplay by Settings.autoplay.collectAsState()
     val themeMode by Settings.theme.collectAsState()
     val accentIdx by Settings.accent.collectAsState()
     val updateStatus by com.wetube.app.data.Updater.status.collectAsState()
@@ -158,6 +159,19 @@ fun SettingsScreen(onBack: () -> Unit = {}) {
                             ) { if (accentIdx == i) Text("✓", color = androidx.compose.ui.graphics.Color.White, fontWeight = FontWeight.Bold) }
                         }
                     }
+                }
+            }
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                Column(Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.FastForward, null, tint = MaterialTheme.colorScheme.primary)
+                        Text(t("  التشغيل التلقائي", "  Autoplay"), fontWeight = FontWeight.Bold, fontSize = 17.sp, modifier = Modifier.weight(1f))
+                        androidx.compose.material3.Switch(checked = autoplay, onCheckedChange = { Settings.setAutoplay(ctx, it) })
+                    }
+                    Text(t("لما يخلص الفيديو، يشغّل الحلقة اللي بعدها إذا كان مسلسل، أو فيديو أو أغنية مشابهة مثل يوتيوب.",
+                        "When a video ends, plays the next episode of a series, or a similar video or song, like YouTube."),
+                        fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
                 }
             }
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
