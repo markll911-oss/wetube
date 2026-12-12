@@ -227,7 +227,7 @@ object OkRu {
 
     /** First page of search results (OK.ru shows about 20). */
     fun search(query: String): List<VideoItem> {
-"        val page = MoreSources.text(SourceStatus.host("okru.site", "https://ok.ru") + "/video/search/" + java.net.URLEncoder.encode(query, "UTF-8").replace("+", "%20"))
+        val page = MoreSources.text(SourceStatus.host("okru.site", "https://ok.ru") + "/video/search/" + java.net.URLEncoder.encode(query, "UTF-8").replace("+", "%20"))
         val props = Regex("<video-search-result[^>]*data-props=\"([^\"]+)\"").find(page)?.groupValues?.get(1) ?: return emptyList()
         val list = JSONObject(MoreSources.unescapeHtml(props)).optJSONObject("videos")?.optJSONArray("list") ?: return emptyList()
         return (0 until list.length()).mapNotNull { i ->
