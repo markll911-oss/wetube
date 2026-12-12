@@ -1,7 +1,7 @@
 {
-  "version": "6.8",
-  "versionCode": 59,
+  "version": "6.9",
+  "versionCode": 60,
   "apk": "https://raw.githubusercontent.com/markll911-oss/wetube/main/releases/WeTube.apk",
-  "notes": "إصلاح تعليق التطبيق وقت التحميل: نسبة التحميل كانت تتحدّث مئات المرات بالثانية وتثقّل الشاشة، الحين تتحدّث مرتين بالثانية.",
-  "notes_en": "Fixed the app freezing while downloading: download progress was updating hundreds of times a second and overloading the screen; it now updates twice a second."
+  "notes": "طلبات أقل على يوتيوب عشان ما يقفل الإنترنت: البحوث المتكررة تنحفظ 10 دقايق، صفحة «مباشر الآن» ما تعيد طلب كل القنوات كل مرة، فيه فاصل صغير بين تحميل الحلقات، ولو يوتيوب قفل يرتاح التطبيق نص ساعة من البحث في الخلفية. وكل نسخة صارت تنجرّب على جهاز أندرويد افتراضي قبل نشرها.",
+  "notes_en": "Fewer requests to YouTube so it doesn't block your internet: repeated searches are kept for 10 minutes, the Live page doesn't ask every channel again each time, there is a short gap between episode downloads, and after a YouTube block the app pauses background searches for 30 minutes. Each version is now tested on a virtual Android device before release."
 }
