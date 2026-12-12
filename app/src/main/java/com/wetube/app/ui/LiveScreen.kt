@@ -41,10 +41,11 @@ fun LiveScreen(actions: VideoActions, onBack: () -> Unit, onOpen: (VideoItem) ->
     val extra = remember(LiveTv.sections) { LiveTv.sections }
     val extraLists = remember(extra) { androidx.compose.runtime.mutableStateMapOf<Int, List<VideoItem>?>() }
     extra.forEachIndexed { i, s ->
-        LaunchedEffect(refresh, s) { extraLists[i] = null; extraLists[i] = runCatching { LiveTv.load(s) }.getOrDefault(emptyList()) }
+        LaunchedEffect(refresh, s) { extraLists[i] = null; extraLists[i] = runCatching { LiveTv.load(s, force = refresh > 0) }.getOrDefault(emptyList()) }
     }
-    LaunchedEffect(refresh) { tv = null; tv = runCatching { LiveTv.tv() }.getOrDefault(emptyList()) }
-    LaunchedEffect(refresh) { movies = null; movies = runCatching { LiveTv.movies() }.getOrDefault(emptyList()) }
+    // Refresh (↻) asks again; otherwise results from the last 10 minutes are reused.
+    LaunchedEffect(refresh) { tv = null; tv = runCatching { LiveTv.tv(force = refresh > 0) }.getOrDefault(emptyList()) }
+    LaunchedEffect(refresh) { movies = null; movies = runCatching { LiveTv.movies(force = refresh > 0) }.getOrDefault(emptyList()) }
     val phone = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
     LazyVerticalGrid(GridCells.Adaptive(340.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 12.dp)) {
         item(span = { GridItemSpan(maxLineSpan) }) {

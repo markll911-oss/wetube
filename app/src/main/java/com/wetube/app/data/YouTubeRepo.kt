@@ -188,7 +188,35 @@ object YouTubeRepo {
     }
 
     /** One search over YouTube, Dailymotion, Odysee, OK.ru, VK and archive.org together, results mixed. */
-    suspend fun search(query: String): SearchPage = kotlinx.coroutines.coroutineScope {
+    /**
+     * The same search often comes from several places (series episodes, autoplay, related videos): it is kept
+     * for 10 minutes, so YouTube is not asked again and again (too many requests get the internet blocked).
+     */
+    private val searchCache = ConcurrentHashMap<String, Pair<Long, SearchPage>>()
+
+    /** YouTube refused us as a "bot": background lookups pause until then, so the block can wear off. */
+    @Volatile var blockedUntil = 0L
+    val youTubeResting get() = System.currentTimeMillis() < blockedUntil
+
+    /** Called with any YouTube error: a "sign in / not a bot" refusal starts a 30-minute rest. */
+    fun noteError(e: Throwable?) {
+        val m = (e?.message ?: "") + (e?.cause?.message ?: "")
+        if (m.contains("not a bot", true) || m.contains("LOGIN_REQUIRED") || m.contains("429") || m.contains("Too Many Requests", true))
+            blockedUntil = System.currentTimeMillis() + 30 * 60 * 1000
+    }
+
+    suspend fun search(query: String): SearchPage {
+        val k = query.trim().lowercase()
+        searchCache[k]?.let { (t, page) -> if (System.currentTimeMillis() - t < 10 * 60 * 1000) return page }
+        return searchFresh(query).also { page ->
+            if (page.items.isNotEmpty()) {
+                if (searchCache.size > 200) searchCache.clear()
+                searchCache[k] = System.currentTimeMillis() to page
+            }
+        }
+    }
+
+    private suspend fun searchFresh(query: String): SearchPage = kotlinx.coroutines.coroutineScope {
         // Sources stopped in the weekly check (or turned off online) are skipped, so search stays fast.
         val on = SourceStatus::ok
         val dm = async(Dispatchers.IO) { if (on("dailymotion")) runCatching { Dailymotion.search(query, 1) }.getOrNull() else null }
@@ -204,6 +232,7 @@ object YouTubeRepo {
             }
         }
         val d = dm.await(); val o = od.await(); val k = ok.await(); val v = vk.await(); val a = ia.await()
+        ytRes.exceptionOrNull()?.let(::noteError)
         val y = ytRes.getOrNull()
         if (y == null && d == null && o == null && k == null && v == null && a == null) throw ytRes.exceptionOrNull() ?: Exception(t("تعذّر البحث", "Search failed"))
         val others = interleave(interleave(o?.first ?: emptyList(), k ?: emptyList()), interleave(v ?: emptyList(), a ?: emptyList()))
@@ -260,7 +289,7 @@ object YouTubeRepo {
         if (!forceRefresh) {
             infoCache[url]?.let { (t, info) -> if (now - t < 60 * 60 * 1000) return info }
         }
-        val info = StreamInfo.getInfo(yt, url)
+        val info = try { StreamInfo.getInfo(yt, url) } catch (e: Exception) { noteError(e); throw e }
         infoCache[url] = now to info
         return info
     }

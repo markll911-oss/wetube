@@ -108,8 +108,9 @@ object Episodes {
             }
             emit()
         }
-        // Missing episodes: search each one by its number (YouTube and Dailymotion together).
-        if (fillGaps) {
+        // Missing episodes: search each one by its number (every source together). Skipped while YouTube is
+        // resting after a block, so the extra searches don't keep it blocked.
+        if (fillGaps && !YouTubeRepo.youTubeResting) {
             val max = found.keys.maxOrNull() ?: n
             val missing = (1..max).filter { !found.containsKey(it) }.take(60)
             val sem = kotlinx.coroutines.sync.Semaphore(4)
@@ -127,7 +128,8 @@ object Episodes {
             // a few numbers at a time, until two rounds in a row find nothing.
             var next = (found.keys.maxOrNull() ?: n) + 1
             var empty = 0
-            while (empty < 2 && next <= 300) {
+            val stopAt = next + 30 // at most 30 episodes beyond the last one found, to keep the searches few
+            while (empty < 2 && next <= stopAt && !YouTubeRepo.youTubeResting) {
                 val batch = (next until next + 3).toList()
                 batch.map { ep ->
                     this@coroutineScope.async(kotlinx.coroutines.Dispatchers.IO) {
