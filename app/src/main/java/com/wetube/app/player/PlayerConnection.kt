@@ -102,6 +102,8 @@ object PlayerConnection {
         if (ep != null) {
             val eps = com.wetube.app.data.Episodes.find(cur, rounds = 2, fillGaps = false)
             eps.firstOrNull { it.first > ep }?.second?.let { return it }
+            // Not in the list yet: look for the next episode by its number on every source.
+            com.wetube.app.data.Episodes.findEpisode(cur, ep + 1)?.let { return it }
         }
         val related = if (com.wetube.app.data.MoreSources.isExtra(cur.url) || com.wetube.app.data.Dailymotion.isDm(cur.url))
             com.wetube.app.data.YouTubeRepo.search(cur.title.take(60)).items
