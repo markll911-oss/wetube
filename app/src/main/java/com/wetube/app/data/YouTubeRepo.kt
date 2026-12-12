@@ -24,6 +24,23 @@ class SearchPage(
 ) { val hasMore get() = next != null || dmNext > 0 || odNext >= 0 }
 
 /** Mixes two result lists evenly so both sources show up together. */
+/**
+ * The same video uploaded to several sites shows once: same title (letters and digits only) and nearly the same
+ * length. The first copy is kept, so YouTube wins over the other sources.
+ */
+fun dedupe(items: List<VideoItem>): List<VideoItem> {
+    val seen = HashMap<String, MutableList<Long>>()
+    val urls = HashSet<String>()
+    return items.filter { v ->
+        if (!urls.add(v.url)) return@filter false
+        val k = v.title.lowercase().filter { it.isLetterOrDigit() }
+        if (k.length < 6 || v.durationSec <= 0) return@filter true
+        val lens = seen.getOrPut(k) { mutableListOf() }
+        val tol = maxOf(5L, v.durationSec / 50)
+        if (lens.any { kotlin.math.abs(it - v.durationSec) <= tol }) false else { lens.add(v.durationSec); true }
+    }
+}
+
 fun interleave(a: List<VideoItem>, b: List<VideoItem>): List<VideoItem> {
     if (b.isEmpty()) return a
     if (a.isEmpty()) return b

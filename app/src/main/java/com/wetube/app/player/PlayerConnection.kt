@@ -98,6 +98,19 @@ object PlayerConnection {
         if (c.mediaItemCount == 1) { c.prepare(); c.play() }
     }
 
+    /**
+     * A series episode was opened on its own: queue the episodes after it, so the next one plays when it ends.
+     * Does nothing when the episode is no longer playing or other videos are already queued after it.
+     */
+    fun continueSeries(currentUrl: String, following: List<VideoItem>) {
+        val c = _controller.value ?: return
+        if (following.isEmpty()) return
+        if (c.currentMediaItem?.toVideoItem()?.url != currentUrl) return
+        if (c.currentMediaItemIndex != c.mediaItemCount - 1) return
+        val audio = c.currentMediaItem?.mediaId?.let { MediaIds.isAudioOnly(it) } ?: false
+        c.addMediaItems(following.map { offline(it, audio).toMediaItem(audio) })
+    }
+
     fun playNext(item: VideoItem, audioOnly: Boolean = false) {
         val c = _controller.value ?: return
         if (c.mediaItemCount == 0) return enqueue(item, audioOnly)
