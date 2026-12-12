@@ -40,6 +40,8 @@ object MediaTools {
             var vDone = false
             var aDone = false
             while (!vDone || !aDone) {
+                // Pause or cancel pressed: stop joining now.
+                if (Thread.currentThread().isInterrupted) throw InterruptedException()
                 // Interleave by timestamp so the result plays smoothly everywhere.
                 val useVideo = when {
                     vDone -> false
@@ -89,6 +91,7 @@ object MediaTools {
             val info = MediaCodec.BufferInfo()
             var firstUs = -1L
             while (true) {
+                if (Thread.currentThread().isInterrupted) throw InterruptedException()
                 buf.clear()
                 val n = ex.readSampleData(buf, 0)
                 if (n < 0) break

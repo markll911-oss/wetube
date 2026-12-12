@@ -1,7 +1,7 @@
 {
-  "version": "6.6",
-  "versionCode": 57,
+  "version": "6.7",
+  "versionCode": 58,
   "apk": "https://raw.githubusercontent.com/markll911-oss/wetube/main/releases/WeTube.apk",
-  "notes": "إصلاحات لتوقف التطبيق وقت التحميل: أي خطأ في تحميل يخلي التحميل «فشل» بدل ما يقفل التطبيق، ويوقف بهدوء لو أندرويد وصل حد التحميل اليومي. ولو التطبيق توقف، يطلع لك سبب التوقف في المرة الجاية عشان تنسخه وترسله.",
-  "notes_en": "Fixes for the app closing while downloading: an error in one download now marks it failed instead of closing the app, and downloads pause cleanly when Android's daily limit is reached. If the app still closes, the reason is shown next time so you can copy and send it."
+  "notes": "زر الإيقاف والإلغاء في التحميلات صار يوقف على طول، حتى وقت دمج الصوت مع الفيديو. ولو التطبيق علّق، يعرض لك في المرة الجاية تقرير التعليق عشان تنسخه وترسله.",
+  "notes_en": "Pause and cancel in downloads now stop right away, even while joining audio and video. If the app freezes, the freeze report is shown next time so you can copy and send it."
 }
