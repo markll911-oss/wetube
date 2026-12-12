@@ -1,5 +1,5 @@
 {
-  "_help": "Source settings the app reads when it opens. disabled: sources to hide from search (dailymotion, odysee, okru, vk, archive). hosts: new addresses when a site moves.",
+  "_help": "Source settings the app reads when it opens. disabled: sources to hide from search (dailymotion, odysee, okru, vk, archive). hosts: new addresses when a site moves. live_sections: sections of the Live page; type live = channels live now, videos = latest videos at least min_minutes long; channels are YouTube handles.",
   "disabled": [],
   "hosts": {
     "vk.site": "https://vkvideo.ru",
@@ -7,5 +7,68 @@
     "odysee.search": "https://lighthouse.odysee.tv",
     "odysee.api": "https://api.na-backend.odysee.com/api/v1/proxy",
     "archive.site": "https://archive.org"
-  }
+  },
+  "live_sections": [
+    {
+      "title_ar": "قنوات بنغالية مباشر",
+      "title_en": "Bengali TV live",
+      "type": "live",
+      "channels": [
+        "@ChanneliLive24",
+        "@NTVDigitalLive",
+        "@atnnewsltd",
+        "@RtvLiveBD",
+        "@somoynews360",
+        "@JamunaTVbd",
+        "@EkattorTelevision",
+        "@IndependentTelevision",
+        "@BangladeshTelevision-BTV",
+        "@GTVNewsupdate"
+      ]
+    },
+    {
+      "title_ar": "أفلام هندية مجانية",
+      "title_en": "Free Hindi movies",
+      "type": "videos",
+      "min_minutes": 60,
+      "channels": [
+        "@Rajshri",
+        "@UltraMovieParlour",
+        "@UltraBollywood",
+        "@shemaroomovies",
+        "@shemaroo",
+        "@GoldminesTelefilms",
+        "@zeecinemachannel",
+        "@ZeeMoviesHindi"
+      ]
+    },
+    {
+      "title_ar": "أفلام ودراما أردية مجانية",
+      "title_en": "Free Urdu movies and dramas",
+      "type": "videos",
+      "min_minutes": 20,
+      "channels": [
+        "@ARYFilms",
+        "@HUMTV",
+        "@HarPalGeoOfficial",
+        "@ARYDigitalasia",
+        "@PTVHomeEntertainment",
+        "@tapmadofficial"
+      ]
+    },
+    {
+      "title_ar": "أفلام بنغالية مجانية",
+      "title_en": "Free Bengali movies",
+      "type": "videos",
+      "min_minutes": 60,
+      "channels": [
+        "@Bongo-BD",
+        "@BongoBDMovies",
+        "@ChanneliMovies",
+        "@UltraBengali",
+        "@BengaliMoviesAngelDigital",
+        "@hoichoi_Bangladesh"
+      ]
+    }
+  ]
 }

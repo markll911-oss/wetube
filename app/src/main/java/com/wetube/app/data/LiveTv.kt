@@ -19,6 +19,62 @@ object LiveTv {
 
     private fun isLiveNow(v: VideoItem) = v.durationSec <= 0 && !v.isLocal
 
+    /**
+     * Extra sections of the Live page (Hindi, Urdu and Bengali): official YouTube channels, either live now
+     * ("live") or their latest full-length videos ("videos"). The list is kept online in sources.json, so channels
+     * can be added or changed without a new version; the copy below is used until it loads.
+     */
+    class Section(val ar: String, val en: String, val type: String, val minMinutes: Int, val channels: List<String>)
+
+    @Volatile var sections: List<Section> = listOf(
+        Section("قنوات بنغالية مباشر", "Bengali TV live", "live", 0, listOf(
+            "@ChanneliLive24", "@NTVDigitalLive", "@atnnewsltd", "@RtvLiveBD", "@somoynews360", "@JamunaTVbd",
+            "@EkattorTelevision", "@IndependentTelevision", "@BangladeshTelevision-BTV", "@GTVNewsupdate")),
+        Section("أفلام هندية مجانية", "Free Hindi movies", "videos", 60, listOf(
+            "@Rajshri", "@UltraMovieParlour", "@UltraBollywood", "@shemaroomovies", "@shemaroo", "@GoldminesTelefilms",
+            "@zeecinemachannel", "@ZeeMoviesHindi")),
+        Section("أفلام ودراما أردية مجانية", "Free Urdu movies and dramas", "videos", 20, listOf(
+            "@ARYFilms", "@HUMTV", "@HarPalGeoOfficial", "@ARYDigitalasia", "@PTVHomeEntertainment", "@tapmadofficial")),
+        Section("أفلام بنغالية مجانية", "Free Bengali movies", "videos", 60, listOf(
+            "@Bongo-BD", "@BongoBDMovies", "@ChanneliMovies", "@UltraBengali", "@BengaliMoviesAngelDigital", "@hoichoi_Bangladesh")),
+    )
+        private set
+
+    fun setSections(a: org.json.JSONArray) {
+        val list = (0 until a.length()).mapNotNull { i ->
+            val o = a.optJSONObject(i) ?: return@mapNotNull null
+            val ch = o.optJSONArray("channels") ?: return@mapNotNull null
+            Section(o.optString("title_ar"), o.optString("title_en"), o.optString("type", "live"), o.optInt("min_minutes", 0),
+                (0 until ch.length()).map { ch.getString(it) }.filter { it.isNotBlank() })
+        }.filter { it.channels.isNotEmpty() && it.ar.isNotBlank() }
+        if (list.isNotEmpty()) sections = list
+    }
+
+    /** One section's videos: live streams now, or each channel's latest long videos (newest first). */
+    suspend fun load(s: Section): List<VideoItem> = coroutineScope {
+        val sem = Semaphore(4)
+        s.channels.map { h ->
+            async(Dispatchers.IO) {
+                sem.withPermit {
+                    runCatching {
+                        val page = YouTubeRepo.channel(if (h.startsWith("http")) h else "https://www.youtube.com/$h")
+                        val fix = { v: VideoItem -> v.copy(uploader = v.uploader.ifBlank { page.channel.name }, uploaderAvatar = v.uploaderAvatar ?: page.channel.avatar) }
+                        if (s.type == "live") {
+                            val lt = page.liveTab ?: return@runCatching emptyList()
+                            YouTubeRepo.channelTab(lt).first.filter(::isLiveNow).take(2).map(fix)
+                        } else page.videos.filter { it.durationSec >= s.minMinutes * 60L }.take(6).map(fix)
+                    }.getOrDefault(emptyList())
+                }
+            }
+        }.awaitAll().let { lists ->
+            // Mix the channels (one from each in turn) so no single channel fills the section.
+            val out = ArrayList<VideoItem>()
+            var i = 0
+            while (lists.any { it.size > i }) { lists.forEach { l -> l.getOrNull(i)?.let(out::add) }; i++ }
+            out.distinctBy { it.url }
+        }
+    }
+
     suspend fun tv(): List<VideoItem> = coroutineScope {
         val sem = Semaphore(4)
         val fromChannels = tvChannels.map { h ->

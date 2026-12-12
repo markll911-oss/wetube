@@ -78,6 +78,7 @@ object SourceStatus {
         disabled = (0 until (d?.length() ?: 0)).map { d!!.getString(it) }.toSet()
         val h = o.optJSONObject("hosts")
         hosts = h?.keys()?.asSequence()?.associateWith { h.optString(it) }.orEmpty()
+        o.optJSONArray("live_sections")?.let { a -> LiveTv.setSections(a) }
     }
 
     private val names = mapOf("dailymotion" to "Dailymotion", "odysee" to "Odysee", "okru" to "OK.ru", "vk" to "VK", "archive" to "Archive.org")

@@ -1,7 +1,7 @@
 {
-  "version": "5.6",
-  "versionCode": 47,
+  "version": "5.7",
+  "versionCode": 48,
   "apk": "https://raw.githubusercontent.com/markll911-oss/wetube/main/releases/WeTube.apk",
-  "notes": "تشغيل تلقائي مثل يوتيوب: لما تخلص الحلقة تشتغل الحلقة اللي بعدها، ولما تخلص الأغنية أو الفيديو يشتغل واحد مشابه. تقدر توقفه من الإعدادات.",
-  "notes_en": "Autoplay like YouTube: when an episode ends the next one plays, and when a song or video ends a similar one plays. You can turn it off in Settings."
+  "notes": "أقسام جديدة في «مباشر الآن»: قنوات بنغالية بث مباشر، وأفلام هندية وأردية وبنغالية مجانية من القنوات الرسمية. القائمة تتحدّث تلقائياً.",
+  "notes_en": "New sections in Live now: Bengali TV channels live, and free Hindi, Urdu and Bengali movies from official channels. The list updates automatically."
 }

@@ -38,6 +38,11 @@ fun LiveScreen(actions: VideoActions, onBack: () -> Unit, onOpen: (VideoItem) ->
     var tv by remember { mutableStateOf<List<VideoItem>?>(null) }
     var movies by remember { mutableStateOf<List<VideoItem>?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
+    val extra = remember(LiveTv.sections) { LiveTv.sections }
+    val extraLists = remember(extra) { androidx.compose.runtime.mutableStateMapOf<Int, List<VideoItem>?>() }
+    extra.forEachIndexed { i, s ->
+        LaunchedEffect(refresh, s) { extraLists[i] = null; extraLists[i] = runCatching { LiveTv.load(s) }.getOrDefault(emptyList()) }
+    }
     LaunchedEffect(refresh) { tv = null; tv = runCatching { LiveTv.tv() }.getOrDefault(emptyList()) }
     LaunchedEffect(refresh) { movies = null; movies = runCatching { LiveTv.movies() }.getOrDefault(emptyList()) }
     val phone = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
@@ -51,17 +56,21 @@ fun LiveScreen(actions: VideoActions, onBack: () -> Unit, onOpen: (VideoItem) ->
         }
         section(t("القنوات التلفزيونية", "TV channels"), tv, actions, onOpen, phone)
         section(t("قنوات الأفلام والمسلسلات", "Movie and series channels"), movies, actions, onOpen, phone)
+        // Hindi, Urdu and Bengali: official channels (list kept online, so it updates by itself).
+        extra.forEachIndexed { i, s -> section(t(s.ar, s.en), extraLists[i], actions, onOpen, phone, live = s.type == "live") }
     }
 }
 
 private fun androidx.compose.foundation.lazy.grid.LazyGridScope.section(
     title: String, list: List<VideoItem>?, actions: VideoActions, onOpen: (VideoItem) -> Unit, phone: Boolean,
+    live: Boolean = true,
 ) {
     item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle(title + (list?.let { " (${it.size})" } ?: "")) }
     when {
         list == null -> items(4) { VideoCardSkeleton() }
         list.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) {
-            EmptyHint(t("ما فيه بث مباشر الحين، جرّب «تحديث».", "Nothing live right now, try Refresh."), icon = Icons.Default.LiveTv)
+            EmptyHint(if (live) t("ما فيه بث مباشر الحين، جرّب «تحديث».", "Nothing live right now, try Refresh.")
+                else t("ما قدرنا نجيب الفيديوهات الحين، جرّب «تحديث».", "Couldn't load videos right now, try Refresh."), icon = Icons.Default.LiveTv)
         }
         else -> items(list, key = { title + it.url }) { v -> FeedCard(v, { onOpen(v) }, actions, edgeToEdge = phone) }
     }
