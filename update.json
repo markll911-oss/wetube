@@ -1,7 +1,7 @@
 {
-  "version": "5.8",
-  "versionCode": 49,
+  "version": "5.9",
+  "versionCode": 50,
   "apk": "https://raw.githubusercontent.com/markll911-oss/wetube/main/releases/WeTube.apk",
-  "notes": "إصلاح التشغيل التلقائي: لما تخلص الحلقة أو الأغنية، يشتغل اللي بعدها على طول.",
-  "notes_en": "Autoplay fixed: when an episode or song ends, the next one starts right away."
+  "notes": "مصدر بديل تلقائي: لو يوتيوب رفض فيديو أو حلقة (تشغيل أو تحميل)، التطبيق يدوّرها في Dailymotion و OK.ru و VK و Odysee ويكمل منها.",
+  "notes_en": "Automatic backup source: if YouTube refuses a video or episode (playing or downloading), the app looks for it on Dailymotion, OK.ru, VK and Odysee and uses that."
 }
