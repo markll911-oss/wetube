@@ -1,6 +1,6 @@
 {
-  "version": "5.3",
-  "versionCode": 44,
+  "version": "5.4",
+  "versionCode": 45,
   "apk": "https://raw.githubusercontent.com/markll911-oss/wetube/main/releases/WeTube.apk",
-  "notes": "زر «حلقات كاملة» في البحث يخفي المقاطع القصيرة. نفس الفيديو من أكثر من موقع يطلع مرة وحدة. لما تفتح حلقة من البحث، الحلقات اللي بعدها تشتغل ورا بعض تلقائياً."
+  "notes": "اسم المصدر يطلع تحت كل فيديو، حتى فيديوهات يوتيوب."
 }
