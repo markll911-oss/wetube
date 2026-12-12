@@ -67,6 +67,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wetube.app.data.DownloadKind
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.Build
 import com.wetube.app.data.LibraryStore
 import com.wetube.app.data.formatSize
 import com.wetube.app.download.DownloadQueue
@@ -285,6 +288,55 @@ fun PlaylistDetailScreen(id: String, actions: VideoActions, onBack: () -> Unit, 
     var name by remember(p.name) { mutableStateOf(p.name) }
     var downloadAll by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
+    // "Fix wrong episodes": null = closed, empty list while checking (checking = true), then the findings.
+    var fixes by remember { mutableStateOf<List<com.wetube.app.data.SeriesFix.Fix>?>(null) }
+    var checking by remember { mutableStateOf(false) }
+    val fixScope = androidx.compose.runtime.rememberCoroutineScope()
+    val looksLikeSeries = remember(p.items) { com.wetube.app.data.SeriesFix.profile(p.items) != null }
+    fixes?.let { list ->
+        val usable = list.filter { it.replacement != null }
+        AlertDialog(
+            onDismissRequest = { if (!checking) fixes = null },
+            title = { Text(t("إصلاح الحلقات الغلط", "Fix wrong episodes")) },
+            text = {
+                Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                    when {
+                        checking -> {
+                            Text(t("أفحص الحلقات وأدوّر البديل في Dailymotion و OK.ru و VK و Odysee…", "Checking episodes and looking on Dailymotion, OK.ru, VK and Odysee…"))
+                            androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp))
+                        }
+                        list.isEmpty() -> Text(t("كل الحلقات من نفس المسلسل، ما فيه شي غلط.", "Every episode belongs to this series, nothing to fix."))
+                        else -> list.forEach { f ->
+                            Text(t("الحلقة ${f.suspect.number}", "Episode ${f.suspect.number}"), fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+                            Text(t("الغلط: ", "Wrong: ") + f.suspect.wrong.title, fontSize = 12.sp, maxLines = 2, color = MaterialTheme.colorScheme.error)
+                            val r = f.replacement
+                            Text(if (r != null) t("البديل: ", "Replace with: ") + r.title + " · " + com.wetube.app.data.MoreSources.label(r.url)
+                                else t("ما لقيت بديل لهذي الحلقة", "No replacement found for this episode"),
+                                fontSize = 12.sp, maxLines = 2, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                if (!checking && usable.isNotEmpty()) TextButton(onClick = {
+                    usable.forEach { f ->
+                        val r = f.replacement!!
+                        val wrong = f.suspect.wrong
+                        // Downloaded wrong episode: delete its file and download the right one in its place.
+                        val file = if (wrong.isLocal) LibraryStore.downloads.value.find { it.uri == wrong.localUri } else null
+                        LibraryStore.replaceInPlaylist(id, f.suspect.index, r)
+                        if (file != null) {
+                            DownloadQueue.deleteFile(ctx, file)
+                            DownloadQueue.enqueue(ctx, r, file.kind, if (file.kind == DownloadKind.VIDEO) 720 else 0, id)
+                        }
+                    }
+                    android.widget.Toast.makeText(ctx, t("تم استبدال ${usable.size} حلقة", "Replaced ${usable.size} episodes"), android.widget.Toast.LENGTH_LONG).show()
+                    fixes = null
+                }) { Text(t("استبدال (${usable.size})", "Replace (${usable.size})")) }
+            },
+            dismissButton = { if (!checking) TextButton(onClick = { fixes = null }) { Text(t("إغلاق", "Close")) } },
+        )
+    }
     if (downloadAll) {
         val online = p.items.filter { !it.isLocal }
         AlertDialog(
@@ -325,6 +377,14 @@ fun PlaylistDetailScreen(id: String, actions: VideoActions, onBack: () -> Unit, 
                     onPlayList(p.items.shuffled(), 0, false)
                 }) { Icon(Icons.Default.Shuffle, null); Text(t(" عشوائي", " Shuffle")) }
                 OutlinedButton(onClick = { downloadAll = true }) { Icon(Icons.Default.Download, null); Text(t(" تحميل الكل", " Download all")) }
+                if (looksLikeSeries) OutlinedButton(onClick = {
+                    checking = true; fixes = emptyList()
+                    val items = p.items
+                    fixScope.launch {
+                        val found = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { com.wetube.app.data.SeriesFix.check(items) }.getOrDefault(emptyList()) }
+                        checking = false; fixes = found
+                    }
+                }) { Icon(Icons.Default.Build, null); Text(t(" إصلاح الحلقات الغلط", " Fix wrong episodes")) }
             }
         } else item { EmptyHint(t("القائمة فارغة", "This playlist is empty"), icon = androidx.compose.material.icons.Icons.AutoMirrored.Filled.QueueMusic) }
         itemsIndexed(p.items, key = { i, v -> "$i" + v.key }) { i, v ->

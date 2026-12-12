@@ -73,7 +73,15 @@ object Episodes {
                 if (prev == null || (prev.url != current.url && rank(v) < rank(prev))) found[en] = v
             }
         }
-        fun sorted() = found.entries.sortedBy { it.key }.map { it.key to it.value }
+        // Episodes far shorter or longer than the others (a clip, or another series sharing a word) are left out.
+        fun sorted(): List<Pair<Int, VideoItem>> {
+            val all = found.entries.sortedBy { it.key }.map { it.key to it.value }
+            val lens = all.map { it.second.durationSec }.filter { it > 0 }.sorted()
+            if (lens.size < 4) return all
+            val med = lens[lens.size / 2]
+            if (med < 600) return all
+            return all.filter { (_, v) -> v.url == current.url || v.durationSec <= 0 || v.durationSec in (med / 2)..(med * 2) }
+        }
         fun emit() { if (found.size >= 2) onUpdate?.invoke(sorted()) }
 
         val first = runCatching { YouTubeRepo.search(query) }.getOrNull()

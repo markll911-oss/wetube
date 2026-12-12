@@ -118,6 +118,10 @@ object LibraryStore {
         else p.copy(items = p.items.mapNotNull { if (it.localUri == uri) online.takeIf { o -> o.url.isNotBlank() } else it })
     })
 
+    fun replaceInPlaylist(id: String, index: Int, item: VideoItem) = savePlaylists(_playlists.value.map {
+        if (it.id == id && index in it.items.indices) it.copy(items = it.items.toMutableList().apply { set(index, item) }) else it
+    })
+
     fun removeFromPlaylist(id: String, index: Int) = savePlaylists(_playlists.value.map {
         if (it.id == id && index in it.items.indices) it.copy(items = it.items.toMutableList().apply { removeAt(index) }) else it
     })
