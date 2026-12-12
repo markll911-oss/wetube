@@ -1,7 +1,7 @@
 {
-  "version": "6.4",
-  "versionCode": 55,
+  "version": "6.5",
+  "versionCode": 56,
   "apk": "https://raw.githubusercontent.com/markll911-oss/wetube/main/releases/WeTube.apk",
-  "notes": "زر «إصلاح الحلقات الغلط» في قوائم المسلسلات: يلقى الحلقات اللي من مسلسل ثاني أو مقاطع قصيرة، ويدوّر الحلقة الصح في مصادر ثانية ويستبدلها (والمحمّلة تنحذف وتتحمّل الصح بدالها). وقائمة الحلقات صارت تستبعد المقاطع اللي طولها غريب.",
-  "notes_en": "\"Fix wrong episodes\" button in series playlists: finds episodes from another series or short clips, looks for the right episode on other sources and replaces it (downloaded ones are deleted and the right one is downloaded). Episode lists now leave out videos with an odd length."
+  "notes": "البحث أدق: نتائج VK و Odysee و OK.ru و Dailymotion ما تطلع إلا إذا فيها كلمات البحث، فما تطلع لك فيديوهات ما لها علاقة.",
+  "notes_en": "More accurate search: results from VK, Odysee, OK.ru and Dailymotion only appear when they contain the searched words, so unrelated videos no longer show up."
 }
