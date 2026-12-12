@@ -19,6 +19,7 @@ class App : Application(), coil.ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        CrashLog.install(this)
         val locale = Locale.getDefault()
         val country = locale.country.ifBlank { "US" }
         NewPipe.init(

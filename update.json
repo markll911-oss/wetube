@@ -1,7 +1,7 @@
 {
-  "version": "6.5",
-  "versionCode": 56,
+  "version": "6.6",
+  "versionCode": 57,
   "apk": "https://raw.githubusercontent.com/markll911-oss/wetube/main/releases/WeTube.apk",
-  "notes": "البحث أدق: نتائج VK و Odysee و OK.ru و Dailymotion ما تطلع إلا إذا فيها كلمات البحث، فما تطلع لك فيديوهات ما لها علاقة.",
-  "notes_en": "More accurate search: results from VK, Odysee, OK.ru and Dailymotion only appear when they contain the searched words, so unrelated videos no longer show up."
+  "notes": "إصلاحات لتوقف التطبيق وقت التحميل: أي خطأ في تحميل يخلي التحميل «فشل» بدل ما يقفل التطبيق، ويوقف بهدوء لو أندرويد وصل حد التحميل اليومي. ولو التطبيق توقف، يطلع لك سبب التوقف في المرة الجاية عشان تنسخه وترسله.",
+  "notes_en": "Fixes for the app closing while downloading: an error in one download now marks it failed instead of closing the app, and downloads pause cleanly when Android's daily limit is reached. If the app still closes, the reason is shown next time so you can copy and send it."
 }

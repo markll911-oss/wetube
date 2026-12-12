@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -377,6 +378,28 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+
+        // The app closed by itself last time: show what went wrong, so it can be copied and sent for fixing.
+        var crash by remember { mutableStateOf(com.wetube.app.CrashLog.takeLast(this@MainActivity)) }
+        crash?.let { text ->
+            val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { crash = null },
+                title = { Text(t("التطبيق توقف آخر مرة", "The app closed unexpectedly last time")) },
+                text = {
+                    androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                        Text(t("انسخ التفاصيل وأرسلها عشان ينصلّح السبب:", "Copy the details and send them so the cause can be fixed:"))
+                        Text(text, fontSize = androidx.compose.ui.unit.TextUnit(11f, androidx.compose.ui.unit.TextUnitType.Sp),
+                            modifier = androidx.compose.ui.Modifier.padding(top = 8.dp))
+                    }
+                },
+                confirmButton = { androidx.compose.material3.TextButton(onClick = {
+                    clip.setText(androidx.compose.ui.text.AnnotatedString(text)); crash = null
+                    android.widget.Toast.makeText(this@MainActivity, t("تم النسخ", "Copied"), android.widget.Toast.LENGTH_SHORT).show()
+                }) { Text(t("نسخ", "Copy")) } },
+                dismissButton = { androidx.compose.material3.TextButton(onClick = { crash = null }) { Text(t("إغلاق", "Close")) } },
+            )
         }
 
         // Automatic update check when the app opens.

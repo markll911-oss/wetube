@@ -55,7 +55,7 @@ object DownloadQueue {
     fun enqueue(context: Context, item: VideoItem, kind: DownloadKind, height: Int = 0, playlistId: String? = null) {
         val job = DownloadJob(UUID.randomUUID().toString(), item, kind, height, playlistId = playlistId)
         synchronized(this) { _jobs.value = _jobs.value + job; save() }
-        ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java))
+        runCatching { ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java)) }
     }
 
     fun cancel(id: String) {
@@ -74,11 +74,22 @@ object DownloadQueue {
         else if (j.state == JobState.QUEUED) update(id) { it.copy(state = JobState.PAUSED, stage = t("متوقف مؤقتًا", "Paused")) }
     }
 
+    /** An error the download itself did not handle: shown as a failed download instead of closing the app. */
+    internal fun failUnexpected(id: String, e: Throwable) {
+        update(id) { it.copy(state = JobState.FAILED, error = e.message ?: e.javaClass.simpleName,
+            stage = t("فشل التحميل — اضغط إعادة المحاولة", "Download failed — tap retry")) }
+    }
+
+    /** Android's daily time limit for background downloads was reached: pause the running one (resume it later). */
+    internal fun pauseForTimeLimit() {
+        _jobs.value.firstOrNull { it.state == JobState.RUNNING }?.let { pauseId = it.id }
+    }
+
     fun resume(context: Context, id: String) {
         val j = _jobs.value.find { it.id == id } ?: return
         if (j.state != JobState.PAUSED) return
         update(id) { it.copy(state = JobState.QUEUED, stage = t("في الانتظار", "Waiting")) }
-        ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java))
+        runCatching { ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java)) }
     }
 
     fun clearFinished() = synchronized(this) {
@@ -89,7 +100,7 @@ object DownloadQueue {
     fun retry(context: Context, id: String) {
         val j = _jobs.value.find { it.id == id } ?: return
         update(id) { it.copy(state = JobState.QUEUED, progress = 0f, error = null, stage = t("في الانتظار", "Waiting")) }
-        ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java))
+        runCatching { ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java)) }
     }
 
     /** Shows why queued downloads are waiting (Wi-Fi only / night only). */
