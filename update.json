@@ -1,7 +1,7 @@
 {
-  "version": "6.1",
-  "versionCode": 52,
+  "version": "6.2",
+  "versionCode": 53,
   "apk": "https://raw.githubusercontent.com/markll911-oss/wetube/main/releases/WeTube.apk",
-  "notes": "البحث بالصوت: زر المايك في خانة البحث، تختار عربي أو إنجليزي وتتكلم، ويبحث على طول.",
-  "notes_en": "Voice search: tap the mic in the search box, choose Arabic or English and speak, and it searches right away."
+  "notes": "ملء الشاشة مثل يوتيوب: في وضع الشاشة الكاملة، كبّر بإصبعين والصورة تمتلي الشاشة كلها، وصغّر بإصبعين ترجع لحجمها الأصلي. والفيديو صار يستخدم المساحة اللي جنب الكاميرا.",
+  "notes_en": "Fill the screen like YouTube: in full screen, spread two fingers to fill the whole screen, pinch to go back to the original size. Video now also uses the area beside the camera notch."
 }

@@ -227,6 +227,15 @@ class MainActivity : ComponentActivity() {
             c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             c.hide(WindowInsetsCompat.Type.systemBars())
         } else c.show(WindowInsetsCompat.Type.systemBars())
+        useCutout(on)
+    }
+
+    /** Full-screen video may use the strip beside the camera notch, so the picture reaches the screen edge. */
+    private fun useCutout(on: Boolean) {
+        if (Build.VERSION.SDK_INT < 28) return
+        val mode = if (on) android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            else android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+        if (window.attributes.layoutInDisplayCutoutMode != mode) window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = mode }
     }
 
     @Composable
@@ -289,7 +298,8 @@ class MainActivity : ComponentActivity() {
             if (fullscreen || (landscapeNow && stack.lastOrNull() == Screen.Watch)) {
                 c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                 c.hide(WindowInsetsCompat.Type.systemBars())
-            } else c.show(WindowInsetsCompat.Type.systemBars())
+                useCutout(true)
+            } else { c.show(WindowInsetsCompat.Type.systemBars()); useCutout(false) }
         }
 
         val screen = stack.last()

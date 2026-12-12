@@ -86,7 +86,7 @@ fun PlayerSurface(fullscreen: Boolean, onToggleFullscreen: () -> Unit, modifier:
                 GesturePlayerView(ctx).apply {
                     layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                     setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
-                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    resizeMode = if (GesturePlayerView.fill) AspectRatioFrameLayout.RESIZE_MODE_ZOOM else AspectRatioFrameLayout.RESIZE_MODE_FIT
                     setShowNextButton(true)
                     setShowPreviousButton(true)
                     setShowShuffleButton(true)
