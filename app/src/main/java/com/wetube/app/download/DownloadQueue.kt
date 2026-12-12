@@ -185,6 +185,7 @@ object DownloadQueue {
         try {
             update(id) { it.copy(state = JobState.RUNNING, stage = t("جارٍ جلب معلومات الفيديو", "Fetching video info"), progress = 0f) }
             if (Dailymotion.isDm(job.item.url)) { runDailymotion(context, job, work); return }
+            if (com.wetube.app.data.MoreSources.isExtra(job.item.url)) { runDirect(context, job, work); return }
             val info = YouTubeRepo.streamInfoBlocking(job.item.url, forceRefresh = true)
             val title = info.name ?: job.item.title
             update(id) { it.copy(item = it.item.copy(title = title, thumbnail = it.item.thumbnail ?: YouTubeRepo.bestThumb(info.thumbnails))) }
@@ -280,6 +281,94 @@ object DownloadQueue {
             cancelId = null
             pauseId = null
         }
+    }
+
+    /** Odysee / OK.ru: download the MP4 file of the chosen quality (resuming after drops), then keep it or make an MP3. */
+    private fun runDirect(context: Context, job: DownloadJob, work: File) {
+        val id = job.id
+        val src = com.wetube.app.data.MoreSources
+        val progress = { p: Float, stage: String -> update(id) { it.copy(progress = p, stage = stage) } }
+        val meta = src.details(job.item.url) ?: job.item
+        val title = meta.title.ifBlank { job.item.title }
+        update(id) { it.copy(item = it.item.copy(title = title, thumbnail = it.item.thumbnail ?: meta.thumbnail)) }
+        fun pick(fs: List<com.wetube.app.data.DirectFile>) = when {
+            fs.isEmpty() -> throw IOException(t("لا توجد جودة متاحة للتحميل", "No downloadable quality available"))
+            job.kind != DownloadKind.VIDEO -> fs.filter { it.height in 1..480 }.maxByOrNull { it.height } ?: fs.last()
+            job.height > 0 -> fs.firstOrNull { it.height <= job.height } ?: fs.last()
+            else -> fs.first()
+        }
+        var file = pick(src.files(job.item.url))
+        val share = if (job.kind == DownloadKind.VIDEO) 0.95f else 0.4f
+        val label = if (job.kind == DownloadKind.VIDEO) (if (file.height > 0) t("تحميل الفيديو ${file.height}p", "Downloading video ${file.height}p") else t("تحميل الفيديو", "Downloading video")) else t("تحميل الصوت", "Downloading audio")
+        val raw = File(work, "source.mp4")
+        val buffer = ByteArray(64 * 1024)
+        var attempt = 0
+        while (true) {
+            if (isCancelled(id)) throw InterruptedException()
+            try {
+                val have = raw.length()
+                val req = Request.Builder().url(file.url).header("User-Agent", Http.DESKTOP_UA)
+                    .apply { if (have > 0) header("Range", "bytes=$have-") }.build()
+                val call = Http.media.newCall(req)
+                currentCall = call
+                call.execute().use { r ->
+                    if (r.code == 416) return@use // already complete
+                    if (!r.isSuccessful) throw HttpCodeException(r.code)
+                    val append = have > 0 && r.code == 206
+                    val total = (r.body.contentLength().takeIf { it > 0 } ?: -1L).let { if (it > 0 && append) it + have else it }
+                    FileOutputStream(raw, append).use { out ->
+                        r.body.byteStream().use { input ->
+                            var done = if (append) have else 0L
+                            var last = 0L
+                            while (true) {
+                                if (isCancelled(id)) throw InterruptedException()
+                                val n = input.read(buffer); if (n < 0) break
+                                out.write(buffer, 0, n); done += n
+                                val now = System.currentTimeMillis()
+                                if (total > 0 && now - last > 500) {
+                                    last = now
+                                    progress(done.toFloat() / total * share, label + " · ${(done * 100 / total).toInt()}%")
+                                }
+                            }
+                        }
+                    }
+                }
+                break
+            } catch (e: IOException) {
+                if (isCancelled(id)) throw InterruptedException()
+                if (++attempt >= 12) throw e
+                appContext?.let { ctx -> waitForNetwork(ctx, id) { update(id) { it.copy(stage = t("بانتظار الإنترنت…", "Waiting for internet…")) } } }
+                if (e is HttpCodeException) {
+                    // Link expired (or the network changed): get a fresh one for the same quality and start over.
+                    runCatching { src.files(job.item.url).let { fs -> file = fs.firstOrNull { it.height == file.height } ?: pick(fs) } }
+                    raw.delete()
+                }
+                Thread.sleep(minOf(1000L * attempt, 5000L))
+            } finally { currentCall = null }
+        }
+        if (raw.length() <= 0) throw IOException(t("تعذّر التحميل", "Download failed"))
+        val base = safeName(title)
+        val (out, mime) = if (job.kind == DownloadKind.VIDEO) {
+            val f = File(work, "$base.mp4"); raw.renameTo(f); f to "video/mp4"
+        } else {
+            val mp3 = File(work, "$base.mp3")
+            MediaTools.toMp3(raw, mp3, com.wetube.app.data.Settings.mp3Kbps.value,
+                knownDurationUs = meta.durationSec.coerceAtLeast(0) * 1_000_000L, isCancelled = { isCancelled(id) }) { p ->
+                progress(share + p * (1 - share), t("تحويل إلى MP3: ${(p * 100).toInt()}%", "Converting to MP3: ${(p * 100).toInt()}%"))
+            }
+            raw.delete()
+            mp3 to "audio/mpeg"
+        }
+        progress(0.98f, t("حفظ الملف", "Saving file"))
+        val uri = publish(context, out, mime)
+        LibraryStore.addDownload(
+            DownloadedFile(
+                id = id, title = title, uploader = meta.uploader, thumbnail = meta.thumbnail ?: job.item.thumbnail,
+                sourceUrl = job.item.url, uri = uri.toString(), displayName = out.name, kind = job.kind,
+                sizeBytes = out.length(), createdAt = System.currentTimeMillis(), durationSec = meta.durationSec,
+            )
+        )
+        addToChosenPlaylist(id); update(id) { it.copy(state = JobState.DONE, progress = 1f, stage = t("تم الحفظ في ", "Saved to ") + com.wetube.app.data.Settings.describe(com.wetube.app.data.Settings.saveTree.value)) }
     }
 
     /** Dailymotion: download the HLS segments of the chosen quality, then make an MP4 or MP3. */
