@@ -27,13 +27,14 @@ object MoreSources {
 
     fun hlsDetails(url: String): VideoItem? = if (Vk.isVk(url)) Vk.details(url) else Dailymotion.details(url)
 
-    /** Short source name shown next to results ("" for YouTube/Dailymotion). */
+    /** Short source name shown next to every video ("" for downloaded files). */
     fun label(url: String?): String = when {
         Dailymotion.isDm(url ?: "") -> "Dailymotion"
         Odysee.isOd(url) -> "Odysee"
         OkRu.isOk(url) -> "OK.ru"
         Vk.isVk(url) -> "VK"
         Archive.isIa(url) -> "Archive.org"
+        url != null && (url.contains("youtube.com/") || url.contains("youtu.be/")) -> "YouTube"
         else -> ""
     }
 
