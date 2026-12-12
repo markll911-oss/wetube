@@ -245,7 +245,11 @@ fun HomeScreen(state: HomeState, actions: VideoActions, onOpen: (VideoItem) -> U
                     placeholder = { Text(t("ابحث أو الصق رابط فيديو…", "Search or paste a video link…")) },
                     leadingIcon = { Icon(Icons.Default.Search, null) },
                     trailingIcon = {
-                        if (state.query.isNotEmpty()) IconButton(onClick = { state.query = "" }) { Icon(Icons.Default.Clear, t("مسح", "Clear")) }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (state.query.isNotEmpty()) IconButton(onClick = { state.query = "" }) { Icon(Icons.Default.Clear, t("مسح", "Clear")) }
+                            // Voice search (Arabic or English): the spoken words are searched right away.
+                            VoiceSearchButton { spoken -> state.query = spoken; search(spoken) }
+                        }
                     },
                     singleLine = true,
                     shape = RoundedCornerShape(28.dp),

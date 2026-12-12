@@ -1,7 +1,7 @@
 {
-  "version": "6.0",
-  "versionCode": 51,
+  "version": "6.1",
+  "versionCode": 52,
   "apk": "https://raw.githubusercontent.com/markll911-oss/wetube/main/releases/WeTube.apk",
-  "notes": "المسلسلات: إذا يوتيوب ما عنده كل الحلقات، التطبيق يكمل يدوّر الباقي في المصادر الثانية (Dailymotion و OK.ru و VK و Odysee)، والتشغيل التلقائي يلقى الحلقة اللي بعدها من أي مصدر.",
-  "notes_en": "Series: if YouTube doesn't have every episode, the app keeps looking for the rest on the other sources (Dailymotion, OK.ru, VK, Odysee), and autoplay finds the next episode from any source."
+  "notes": "البحث بالصوت: زر المايك في خانة البحث، تختار عربي أو إنجليزي وتتكلم، ويبحث على طول.",
+  "notes_en": "Voice search: tap the mic in the search box, choose Arabic or English and speak, and it searches right away."
 }
