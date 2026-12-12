@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
 class DownloadService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var worker: Job? = null
+    private var lastWasYouTube = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -69,6 +70,10 @@ class DownloadService : Service() {
                         why = blockedReason()
                     }
                     val next = DownloadQueue.nextQueued() ?: break
+                    // A short gap between YouTube downloads, so a whole series doesn't look like a robot to YouTube.
+                    if (!com.wetube.app.data.MoreSources.isExtra(next.item.url) && !com.wetube.app.data.Dailymotion.isDm(next.item.url) && lastWasYouTube)
+                        kotlinx.coroutines.delay(4_000)
+                    lastWasYouTube = !com.wetube.app.data.MoreSources.isExtra(next.item.url) && !com.wetube.app.data.Dailymotion.isDm(next.item.url)
                     try { DownloadQueue.run(this@DownloadService, next) } catch (e: Throwable) {
                         // A download must never take the whole app down: mark it failed and go on.
                         com.wetube.app.CrashLog.save(this@DownloadService, e)

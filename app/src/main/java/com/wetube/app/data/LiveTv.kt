@@ -50,9 +50,19 @@ object LiveTv {
         if (list.isNotEmpty()) sections = list
     }
 
+    /** Results kept for 10 minutes, so opening the Live page again doesn't ask YouTube for every channel again. */
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<VideoItem>>>()
+
+    private suspend fun cached(key: String, force: Boolean, load: suspend () -> List<VideoItem>): List<VideoItem> {
+        if (!force) cache[key]?.let { (t, v) -> if (System.currentTimeMillis() - t < 10 * 60 * 1000) return v }
+        return load().also { if (it.isNotEmpty()) cache[key] = System.currentTimeMillis() to it }
+    }
+
+    suspend fun load(s: Section, force: Boolean = false): List<VideoItem> = cached("s:" + s.ar + s.channels.hashCode(), force) { loadFresh(s) }
+
     /** One section's videos: live streams now, or each channel's latest long videos (newest first). */
-    suspend fun load(s: Section): List<VideoItem> = coroutineScope {
-        val sem = Semaphore(4)
+    private suspend fun loadFresh(s: Section): List<VideoItem> = coroutineScope {
+        val sem = Semaphore(3)
         s.channels.map { h ->
             async(Dispatchers.IO) {
                 sem.withPermit {
@@ -75,8 +85,10 @@ object LiveTv {
         }
     }
 
-    suspend fun tv(): List<VideoItem> = coroutineScope {
-        val sem = Semaphore(4)
+    suspend fun tv(force: Boolean = false): List<VideoItem> = cached("tv", force) { tvFresh() }
+
+    private suspend fun tvFresh(): List<VideoItem> = coroutineScope {
+        val sem = Semaphore(3)
         val fromChannels = tvChannels.map { h ->
             async(Dispatchers.IO) {
                 sem.withPermit {
@@ -95,7 +107,9 @@ object LiveTv {
         (fromChannels.awaitAll().flatten() + fromSearch.awaitAll().flatten()).distinctBy { it.url }
     }
 
-    suspend fun movies(): List<VideoItem> = coroutineScope {
+    suspend fun movies(force: Boolean = false): List<VideoItem> = cached("movies", force) { moviesFresh() }
+
+    private suspend fun moviesFresh(): List<VideoItem> = coroutineScope {
         listOf("افلام بث مباشر", "قناة افلام مباشر 24 ساعة", "مسلسلات بث مباشر", "كرتون بث مباشر")
             .map { q -> async(Dispatchers.IO) { searchLive(q) } }.awaitAll().flatten().distinctBy { it.url }
     }

@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  actions: write
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -17,3 +18,9 @@ jobs:
           cd /tmp/out && git init -q && git checkout -q -b source-status
           git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "Source status $(date -u +%F)"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}" source-status
+      - name: Keep this weekly check switched on
+        # GitHub turns scheduled checks off after 60 days without changes in the repository; re-enabling it
+        # every week keeps it running.
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh api -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/sources-check.yml/enable" || true
