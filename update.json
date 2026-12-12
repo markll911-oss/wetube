@@ -1,6 +1,6 @@
 {
-  "version": "5.2",
-  "versionCode": 43,
+  "version": "5.3",
+  "versionCode": 44,
   "apk": "https://raw.githubusercontent.com/markll911-oss/wetube/main/releases/WeTube.apk",
-  "notes": "مصدرين جديدين في البحث: VK و archive.org. نتائجهم تطلع مع باقي المصادر، وتشتغل وتتحمّل داخل التطبيق."
+  "notes": "زر «حلقات كاملة» في البحث يخفي المقاطع القصيرة. نفس الفيديو من أكثر من موقع يطلع مرة وحدة. لما تفتح حلقة من البحث، الحلقات اللي بعدها تشتغل ورا بعض تلقائياً."
 }
