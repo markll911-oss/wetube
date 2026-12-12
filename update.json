@@ -1,7 +1,7 @@
 {
-  "version": "5.7",
-  "versionCode": 48,
+  "version": "5.8",
+  "versionCode": 49,
   "apk": "https://raw.githubusercontent.com/markll911-oss/wetube/main/releases/WeTube.apk",
-  "notes": "أقسام جديدة في «مباشر الآن»: قنوات بنغالية بث مباشر، وأفلام هندية وأردية وبنغالية مجانية من القنوات الرسمية. القائمة تتحدّث تلقائياً.",
-  "notes_en": "New sections in Live now: Bengali TV channels live, and free Hindi, Urdu and Bengali movies from official channels. The list updates automatically."
+  "notes": "إصلاح التشغيل التلقائي: لما تخلص الحلقة أو الأغنية، يشتغل اللي بعدها على طول.",
+  "notes_en": "Autoplay fixed: when an episode or song ends, the next one starts right away."
 }
