@@ -707,6 +707,7 @@ object DownloadQueue {
                 val newUri = if (tree != null) saveInTree(context, tree, d.displayName, mimeOf(d), write)
                     else saveInApp(context, d.displayName, write)
                 LibraryStore.addDownload(d.copy(uri = newUri.toString()))
+                LibraryStore.relinkLocal(d.uri, newUri.toString())
                 deleteUri(context, old)
             }
             if (result.isSuccess) moved++ else failed++

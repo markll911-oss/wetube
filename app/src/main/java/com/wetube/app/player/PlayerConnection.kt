@@ -139,8 +139,19 @@ object PlayerConnection {
 
     /** Plays the downloaded copy when there is one, so saved episodes work without internet. */
     private fun offline(v: VideoItem, audioOnly: Boolean): VideoItem {
-        if (v.isLocal || v.url.isBlank()) return v
-        val files = com.wetube.app.data.LibraryStore.downloads.value.filter { it.sourceUrl == v.url }
+        val all = com.wetube.app.data.LibraryStore.downloads.value
+        if (v.isLocal) {
+            // Still where it was saved: play it.
+            if (all.any { it.uri == v.localUri }) return v
+            // The file was moved (e.g. a new save folder in Settings): play it from where it is now,
+            // or from the internet when the download is gone.
+            if (v.url.isBlank()) return v
+            val moved = all.filter { it.sourceUrl == v.url }
+            val f = moved.firstOrNull { it.kind == com.wetube.app.data.DownloadKind.VIDEO && !v.localIsAudio } ?: moved.firstOrNull()
+            return f?.toVideoItem() ?: v.copy(localUri = null, localIsAudio = false)
+        }
+        if (v.url.isBlank()) return v
+        val files = all.filter { it.sourceUrl == v.url }
         val f = files.firstOrNull { it.kind == com.wetube.app.data.DownloadKind.VIDEO && !audioOnly } ?: files.firstOrNull() ?: return v
         return f.toVideoItem()
     }
