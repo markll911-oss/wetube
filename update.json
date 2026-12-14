@@ -2,6 +2,6 @@
   "version": "7.0",
   "versionCode": 61,
   "apk": "https://raw.githubusercontent.com/markll911-oss/wetube/main/releases/WeTube.apk",
-  "notes": "إصلاح الأفلام المحمّلة من Dailymotion: كانت تعلق على 00:00 وما يشتغل فيها التقديم. الحين تنحفظ كملف MP4 سليم تقدر تقدّم فيه. الأفلام اللي حمّلتها قبل احذفها وحمّلها من جديد.",
-  "notes_en": "Fix for Dailymotion downloads: they got stuck at 00:00 and could not be seeked. They are now saved as a proper MP4 you can seek in. Delete and re-download films saved before this update."
+  "notes": "إصلاح الأفلام المحمّلة من Dailymotion: كانت تعلق على 00:00 وما يشتغل فيها التقديم، والحين تنحفظ كملف MP4 تقدر تقدّم فيه (الأفلام اللي حمّلتها قبل احذفها وحمّلها من جديد). وإصلاح خطأ «No such file» لما تغيّر مجلد الحفظ: الحلقات تشتغل من مكانها الجديد.",
+  "notes_en": "Dailymotion downloads no longer get stuck at 00:00 and can be seeked (re-download films saved before this update). Fixed the 'No such file' error after changing the save folder: episodes now play from their new place."
 }
