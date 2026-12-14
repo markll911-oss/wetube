@@ -493,7 +493,7 @@ object DownloadQueue {
         val (file, mime) = if (job.kind == DownloadKind.VIDEO) {
             progress(0.96f, t("تجهيز ملف MP4", "Preparing the MP4 file"))
             val out = File(work, "$base.mp4")
-            MediaTools.remux(joined, out)
+            MediaTools.toSeekableMp4(context, joined, out) { isCancelled(id) }
             out to "video/mp4"
         } else {
             val mp3 = File(work, "$base.mp3")
@@ -707,6 +707,7 @@ object DownloadQueue {
                 val newUri = if (tree != null) saveInTree(context, tree, d.displayName, mimeOf(d), write)
                     else saveInApp(context, d.displayName, write)
                 LibraryStore.addDownload(d.copy(uri = newUri.toString()))
+                LibraryStore.relinkLocal(d.uri, newUri.toString())
                 deleteUri(context, old)
             }
             if (result.isSuccess) moved++ else failed++

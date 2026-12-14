@@ -16,6 +16,58 @@ import javax.sound.sampled.AudioFormat
 
 object MediaTools {
 
+    /**
+     * Turns a joined HLS stream (.ts or fragmented .mp4) into a normal MP4 that can be seeked,
+     * without re-encoding. Uses Media3 (the same engine as the player), which marks every key
+     * frame and writes a proper index, so the saved film plays from any point.
+     * Falls back to the old remux if Media3 refuses the file.
+     */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    fun toSeekableMp4(context: android.content.Context, input: File, out: File, isCancelled: () -> Boolean = { false }) {
+        out.delete()
+        val thread = android.os.HandlerThread("wetube-transmux").apply { start() }
+        val handler = android.os.Handler(thread.looper)
+        val done = java.util.concurrent.CountDownLatch(1)
+        var failure: Exception? = null
+        var transformer: androidx.media3.transformer.Transformer? = null
+        try {
+            handler.post {
+                try {
+                    val t = androidx.media3.transformer.Transformer.Builder(context)
+                        .setLooper(thread.looper)
+                        .addListener(object : androidx.media3.transformer.Transformer.Listener {
+                            override fun onCompleted(
+                                composition: androidx.media3.transformer.Composition,
+                                exportResult: androidx.media3.transformer.ExportResult,
+                            ) { done.countDown() }
+
+                            override fun onError(
+                                composition: androidx.media3.transformer.Composition,
+                                exportResult: androidx.media3.transformer.ExportResult,
+                                exportException: androidx.media3.transformer.ExportException,
+                            ) { failure = exportException; done.countDown() }
+                        })
+                        .build()
+                    transformer = t
+                    t.start(androidx.media3.common.MediaItem.fromUri(android.net.Uri.fromFile(input)), out.absolutePath)
+                } catch (e: Exception) { failure = e; done.countDown() }
+            }
+            while (!done.await(500, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                if (isCancelled() || Thread.currentThread().isInterrupted) {
+                    handler.post { runCatching { transformer?.cancel() } }
+                    throw InterruptedException()
+                }
+            }
+        } finally {
+            thread.quitSafely()
+        }
+        if (failure != null || !out.exists() || out.length() == 0L) {
+            // Media3 could not do it: use the old way rather than lose the download.
+            out.delete()
+            remux(input, out)
+        }
+    }
+
     /** Combines a video-only file and an audio-only file into one MP4 (no re-encoding). */
     fun mux(video: File, audio: File, out: File) {
         val vEx = MediaExtractor().apply { setDataSource(video.absolutePath) }

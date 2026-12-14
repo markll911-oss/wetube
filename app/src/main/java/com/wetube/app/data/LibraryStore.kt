@@ -118,6 +118,12 @@ object LibraryStore {
         else p.copy(items = p.items.mapNotNull { if (it.localUri == uri) online.takeIf { o -> o.url.isNotBlank() } else it })
     })
 
+    /** A saved file moved to a new place: playlists point to the new one. */
+    fun relinkLocal(oldUri: String, newUri: String) = savePlaylists(_playlists.value.map { p ->
+        if (p.items.none { it.localUri == oldUri }) p
+        else p.copy(items = p.items.map { if (it.localUri == oldUri) it.copy(localUri = newUri) else it })
+    })
+
     fun replaceInPlaylist(id: String, index: Int, item: VideoItem) = savePlaylists(_playlists.value.map {
         if (it.id == id && index in it.items.indices) it.copy(items = it.items.toMutableList().apply { set(index, item) }) else it
     })
