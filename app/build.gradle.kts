@@ -13,8 +13,8 @@ android {
         applicationId = "com.wetube.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 60
-        versionName = "6.9"
+        versionCode = 61
+        versionName = "7.0"
     }
 
     signingConfigs {
@@ -91,6 +91,7 @@ dependencies {
     implementation("androidx.media3:media3-datasource-okhttp:$media3")
     implementation("androidx.media3:media3-session:$media3")
     implementation("androidx.media3:media3-ui:$media3")
+    implementation("androidx.media3:media3-transformer:$media3")
 
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("androidx.palette:palette-ktx:1.0.0")

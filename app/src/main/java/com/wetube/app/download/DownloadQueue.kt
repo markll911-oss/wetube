@@ -493,7 +493,7 @@ object DownloadQueue {
         val (file, mime) = if (job.kind == DownloadKind.VIDEO) {
             progress(0.96f, t("تجهيز ملف MP4", "Preparing the MP4 file"))
             val out = File(work, "$base.mp4")
-            MediaTools.remux(joined, out)
+            MediaTools.toSeekableMp4(context, joined, out) { isCancelled(id) }
             out to "video/mp4"
         } else {
             val mp3 = File(work, "$base.mp3")
