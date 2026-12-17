@@ -1,0 +1,42 @@
+name: Weekly YouTube check
+
+# Runs the NewPipeExtractor jars the app ships with (app/libs) against live YouTube: search, open a
+# video, fetch its audio. A red run means YouTube search/playback in the app is probably broken.
+# Also reports whether a newer NewPipeExtractor release than app/libs/NEWPIPE_VERSION exists.
+# The weekly Claude health check reads this workflow's latest run.
+on:
+  schedule:
+    - cron: '41 4 * * 3'   # every Wednesday
+  workflow_dispatch:
+  pull_request:
+    paths: ['.github/youtube-check/**', '.github/workflows/youtube-check.yml', 'app/libs/**']
+permissions:
+  contents: read
+  actions: write
+jobs:
+  youtube:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: Newest NewPipeExtractor release
+        run: |
+          PINNED=$(cat app/libs/NEWPIPE_VERSION)
+          LATEST=$(git ls-remote --tags https://github.com/TeamNewPipe/NewPipeExtractor | awk '{print $2}' \
+                   | sed 's#refs/tags/##;s/\^{}//' | grep -E '^v[0-9.]+$' | sort -uV | tail -1)
+          echo "App uses $PINNED, newest release is $LATEST" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Search, open and play a YouTube video (up to 3 tries)
+        run: |
+          for i in 1 2 3; do
+            timeout 300 bash .github/youtube-check/run.sh && exit 0
+            echo "try $i failed"; sleep 60
+          done
+          echo "YouTube check FAILED: search or playback in the app is probably broken" >> "$GITHUB_STEP_SUMMARY"
+          exit 1
+      - name: Keep this weekly check switched on
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh api -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/youtube-check.yml/enable" || true
