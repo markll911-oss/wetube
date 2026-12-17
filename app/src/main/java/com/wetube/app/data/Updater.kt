@@ -101,8 +101,10 @@ object Updater {
         }
         val file = withContext(Dispatchers.IO) {
             val f = File(context.cacheDir, "updates/WeTube-${info.version}.apk").apply { parentFile?.mkdirs() }
+            // Older update files are no longer needed (each one is ~20 MB).
+            f.parentFile?.listFiles()?.forEach { if (it != f) it.delete() }
             _status.value = t("جارٍ تنزيل التحديث…", "Downloading update…")
-            Http.api.newCall(Request.Builder().url(info.apkUrl).build()).execute().use { r ->
+            try { Http.api.newCall(Request.Builder().url(info.apkUrl).build()).execute().use { r ->
                 if (!r.isSuccessful) throw Exception("HTTP ${r.code}")
                 val total = r.body.contentLength()
                 f.outputStream().use { out ->
@@ -115,7 +117,7 @@ object Updater {
                         }
                     }
                 }
-            }
+            } } catch (e: Exception) { f.delete(); throw e }
             f
         }
         _status.value = t("افتح شاشة التثبيت واضغط «تحديث»", "On the install screen, tap \"Update\"")

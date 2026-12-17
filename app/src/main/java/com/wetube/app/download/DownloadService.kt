@@ -41,7 +41,11 @@ class DownloadService : Service() {
         stopSelf()
     }
 
+    /** The newest start request: the service only stops itself when no newer one has come in. */
+    @Volatile private var lastStartId = 0
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStartId = startId
         val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0
         val started = runCatching { ServiceCompat.startForeground(this, NOTIF_ID, build(t("جارٍ التحميل", "Downloading"), "", 0f), type) }
         // Android refused (app in the background or time limit used up): the queue is kept for next time.
@@ -60,7 +64,10 @@ class DownloadService : Service() {
                     }
                 }
                 while (true) {
-                    DownloadQueue.nextQueued() ?: break
+                    if (DownloadQueue.nextQueued() == null) {
+                        // A download added right now sent a new start: keep going instead of stopping with it queued.
+                        if (stopSelfResult(lastStartId)) break else { kotlinx.coroutines.delay(200); continue }
+                    }
                     // Wi-Fi only / night only: wait here (the queue stays) until the rule is met.
                     var why = blockedReason()
                     while (why != null && DownloadQueue.nextQueued() != null) {
@@ -69,7 +76,7 @@ class DownloadService : Service() {
                         kotlinx.coroutines.delay(30_000)
                         why = blockedReason()
                     }
-                    val next = DownloadQueue.nextQueued() ?: break
+                    val next = DownloadQueue.nextQueued() ?: continue
                     // A short gap between YouTube downloads, so a whole series doesn't look like a robot to YouTube.
                     if (!com.wetube.app.data.MoreSources.isExtra(next.item.url) && !com.wetube.app.data.Dailymotion.isDm(next.item.url) && lastWasYouTube)
                         kotlinx.coroutines.delay(4_000)
@@ -82,7 +89,6 @@ class DownloadService : Service() {
                 }
                 notifier.cancel()
                 ServiceCompat.stopForeground(this@DownloadService, ServiceCompat.STOP_FOREGROUND_REMOVE)
-                stopSelf()
             }
         }
         return START_NOT_STICKY

@@ -46,6 +46,8 @@ object PlayerConnection {
             _controller.value = c
             refresh(c)
             applyDataSaver()
+            // A video tapped before the player was ready: play it now.
+            pendingPlay?.let { pendingPlay = null; it() }
         }, ContextCompat.getMainExecutor(app))
     }
 
@@ -178,9 +180,16 @@ object PlayerConnection {
         return f.toVideoItem()
     }
 
+    /** The last play request made while the player was still starting. */
+    private var pendingPlay: (() -> Unit)? = null
+
     fun play(items: List<VideoItem>, start: Int = 0, audioOnly: Boolean = false) {
-        val c = _controller.value ?: return
         if (items.isEmpty()) return
+        val c = _controller.value ?: run {
+            pendingPlay = { play(items, start, audioOnly) }
+            appContext?.let { connect(it) }
+            return
+        }
         c.setMediaItems(items.map { offline(it, audioOnly).toMediaItem(audioOnly) }, start.coerceIn(0, items.lastIndex), C.TIME_UNSET)
         c.prepare()
         c.play()
