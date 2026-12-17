@@ -3,6 +3,7 @@ package com.wetube.app.player
 import com.wetube.app.data.t
 import android.content.ComponentName
 import android.content.Context
+import android.net.Uri
 import androidx.core.content.ContextCompat
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -24,7 +25,13 @@ object PlayerConnection {
 
     private var connecting = false
 
+    /** Used to find saved files in folders the app may read. */
+    private var appContext: Context? = null
+    /** The playback error the folder question was already asked for (asked once per error). */
+    private var askedFor: Throwable? = null
+
     fun connect(context: Context) {
+        appContext = context.applicationContext
         if (_controller.value != null || connecting) return
         connecting = true
         val app = context.applicationContext
@@ -124,9 +131,15 @@ object PlayerConnection {
             audioOnly = item?.mediaId?.let {
                 MediaIds.isAudioOnly(it) || (it.startsWith(MediaIds.LOCAL) && item.toVideoItem()?.localIsAudio == true)
             } ?: false,
+            folderError = com.wetube.app.data.FolderAccess.isPermissionError(p.playerError),
             error = p.playerError?.let { e ->
                 val msg = e.cause?.message ?: e.message ?: ""
-                if (e.cause is java.net.UnknownHostException || msg.contains("host", true) || msg.contains("network", true))
+                if (com.wetube.app.data.FolderAccess.isPermissionError(e)) {
+                    // Android no longer lets the app read the downloads folder: ask for it again (once per error).
+                    if (askedFor !== e) { askedFor = e; com.wetube.app.data.FolderAccess.request() }
+                    t("البرنامج ما يقدر يوصل لمجلد التحميلات. اختر المجلد من جديد عشان تشتغل الحلقة.",
+                        "The app can no longer open the downloads folder. Choose the folder again to play this video.")
+                } else if (e.cause is java.net.UnknownHostException || msg.contains("host", true) || msg.contains("network", true))
                     t("ما فيه إنترنت. هذي الحلقة مش محملة بعد، حمّلها أو اتصل بالإنترنت.", "No internet. This video isn't downloaded yet; download it or connect.")
                 else msg.ifBlank { t("خطأ في التشغيل", "Playback error") }
             },
@@ -141,8 +154,17 @@ object PlayerConnection {
     private fun offline(v: VideoItem, audioOnly: Boolean): VideoItem {
         val all = com.wetube.app.data.LibraryStore.downloads.value
         if (v.isLocal) {
+            // Read it through a folder the app may open (the saved address can change, see FolderAccess).
+            val ctx = appContext
+            val now = if (ctx != null) com.wetube.app.data.FolderAccess.resolve(ctx, v.localUri!!) else Uri.parse(v.localUri)
+            if (now == null) {
+                // The folder's permission is lost: ask the user to choose it again (retryLocal plays it then).
+                com.wetube.app.data.FolderAccess.request()
+                return v
+            }
+            val here = v.copy(localUri = now.toString())
             // Still where it was saved: play it.
-            if (all.any { it.uri == v.localUri }) return v
+            if (all.any { it.uri == v.localUri || it.uri == here.localUri }) return here
             // The file was moved (e.g. a new save folder in Settings): play it from where it is now,
             // or from the internet when the download is gone.
             if (v.url.isBlank()) return v
@@ -192,6 +214,26 @@ object PlayerConnection {
         c.addMediaItem(c.currentMediaItemIndex + 1, offline(item, audioOnly).toMediaItem(audioOnly))
     }
 
+    /** After the downloads folder was chosen again: reload the saved files in the queue and play on. */
+    fun retryLocal() {
+        val c = _controller.value ?: return
+        val idx = c.currentMediaItemIndex
+        val pos = c.currentPosition
+        var changed = false
+        for (i in 0 until c.mediaItemCount) {
+            val item = c.getMediaItemAt(i)
+            if (!item.mediaId.startsWith(MediaIds.LOCAL)) continue
+            val v = item.toVideoItem() ?: continue
+            val fixed = offline(v, v.localIsAudio)
+            if (fixed.localUri != v.localUri || i == idx) { c.replaceMediaItem(i, fixed.toMediaItem(false)); changed = true }
+        }
+        if (!changed) return
+        askedFor = null
+        c.seekTo(idx, pos.coerceAtLeast(0))
+        c.prepare()
+        c.play()
+    }
+
     /** Switches the current item between video and audio-only, keeping the position. */
     fun setAudioOnly(audioOnly: Boolean) {
         val c = _controller.value ?: return
@@ -228,6 +270,8 @@ data class PlayerUiState(
     val hasItems: Boolean = false,
     val audioOnly: Boolean = false,
     val error: String? = null,
+    /** The error is a lost folder permission (the user can choose the folder again). */
+    val folderError: Boolean = false,
     val index: Int = 0,
     val count: Int = 0,
     val repeatMode: Int = Player.REPEAT_MODE_OFF,

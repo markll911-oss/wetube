@@ -1,7 +1,7 @@
 {
-  "version": "7.0",
-  "versionCode": 61,
+  "version": "7.1",
+  "versionCode": 62,
   "apk": "https://raw.githubusercontent.com/markll911-oss/wetube/main/releases/WeTube.apk",
-  "notes": "إصلاح الأفلام المحمّلة من Dailymotion: كانت تعلق على 00:00 وما يشتغل فيها التقديم، والحين تنحفظ كملف MP4 تقدر تقدّم فيه (الأفلام اللي حمّلتها قبل احذفها وحمّلها من جديد). وإصلاح خطأ «No such file» لما تغيّر مجلد الحفظ: الحلقات تشتغل من مكانها الجديد.",
-  "notes_en": "Dailymotion downloads no longer get stuck at 00:00 and can be seeked (re-download films saved before this update). Fixed the 'No such file' error after changing the save folder: episodes now play from their new place."
+  "notes": "إصلاح خطأ «Permission Denial» لما تشغّل حلقة محفوظة في مجلد اخترته (بطاقة SD أو فلاشة): البرنامج الحين يحتفظ بصلاحية المجلد، ولو الجهاز سحبها يطلب منك تختار المجلد من جديد بزر واحد وتكمل الحلقة.",
+  "notes_en": "Fixed the 'Permission Denial' error when playing videos saved in a folder you chose (SD card or USB drive): the app keeps the folder's permission, and if the device takes it away it asks you to choose the folder again and playback continues."
 }

@@ -103,9 +103,12 @@ object Settings {
 
     fun init(context: Context) {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        _saveTree.value = p.getString(KEY_TREE, null)?.let { Uri.parse(it) }?.takeIf { uri ->
+        val stored = p.getString(KEY_TREE, null)?.let { Uri.parse(it) }
+        _saveTree.value = stored?.takeIf { uri ->
             context.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isWritePermission }
         }
+        // Android (or ChromeOS) dropped the folder's permission: remember it, so the app can ask for it again.
+        lostTree = stored?.takeIf { _saveTree.value == null }
         _mp3Kbps.value = p.getInt(KEY_MP3, 192)
         _gallery.value = false
         _theme.value = p.getInt(KEY_THEME, 0)
@@ -117,14 +120,16 @@ object Settings {
         flags.forEach { it.flow.value = p.getBoolean(it.key, it.def) }
     }
 
+    /** The save folder chosen before, whose permission was lost (null when all is fine). */
+    @Volatile var lostTree: Uri? = null
+        private set
+
+    /**
+     * The old folder's permission is kept here: saved files are still read from it while they are moved,
+     * and [FolderAccess.releaseUnused] lets it go once nothing points there any more.
+     */
     fun setSaveTree(context: Context, uri: Uri?) {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val old = _saveTree.value
-        if (old != null && old != uri) runCatching {
-            context.contentResolver.releasePersistableUriPermission(
-                old, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-            )
-        }
         if (uri != null) {
             context.contentResolver.takePersistableUriPermission(
                 uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
@@ -132,6 +137,7 @@ object Settings {
         }
         p.edit().putString(KEY_TREE, uri?.toString()).apply()
         _saveTree.value = uri
+        lostTree = null
     }
 
     fun setMp3Kbps(context: Context, kbps: Int) {
@@ -149,6 +155,7 @@ object Settings {
             volume.equals("primary", true) -> t("الذاكرة الداخلية", "Internal storage")
             volume.equals("home", true) -> t("المستندات", "Documents")
             volume.matches(Regex("[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}")) -> t("بطاقة SD", "SD card")
+            volume.matches(Regex("[0-9A-Fa-f]{12,}")) -> t("ذاكرة خارجية", "External drive")
             else -> volume
         }
         return "$where: $path"

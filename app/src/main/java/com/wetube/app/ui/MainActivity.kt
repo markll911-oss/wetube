@@ -402,6 +402,50 @@ class MainActivity : ComponentActivity() {
             )
         }
 
+        // The downloads folder's permission was lost (e.g. ChromeOS after the drive was unplugged): ask for it again.
+        val folderNeeded by com.wetube.app.data.FolderAccess.needed.collectAsState()
+        val folderScope = androidx.compose.runtime.rememberCoroutineScope()
+        val folderPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.OpenDocumentTree()
+        ) { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            val app = applicationContext
+            folderScope.launch {
+                val left = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { com.wetube.app.data.FolderAccess.regrant(app, uri) }.getOrNull()
+                }
+                when {
+                    left == null -> android.widget.Toast.makeText(app, t("تعذّر استخدام هذا المجلد، اختر مجلدًا آخر", "This folder cannot be used, choose another one"), android.widget.Toast.LENGTH_LONG).show()
+                    left == 0 -> android.widget.Toast.makeText(app, t("تمام، الملفات المحفوظة تشتغل الحين", "Done, saved files play again"), android.widget.Toast.LENGTH_LONG).show()
+                    else -> android.widget.Toast.makeText(app, t("ما لقيت $left ملف في هذا المجلد. اختر المجلد اللي فيه التحميلات.", "$left files were not found in this folder. Choose the folder that holds the downloads."), android.widget.Toast.LENGTH_LONG).show()
+                }
+                com.wetube.app.player.PlayerConnection.retryLocal()
+            }
+        }
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { com.wetube.app.data.FolderAccess.check(applicationContext) }
+            }
+        }
+        if (folderNeeded) {
+            val where = remember { com.wetube.app.data.FolderAccess.hintFolder(this@MainActivity) }
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { com.wetube.app.data.FolderAccess.dismiss() },
+                title = { Text(t("اسمح بالوصول لمجلد التحميلات", "Allow access to the downloads folder")) },
+                text = {
+                    Text(t("الجهاز سحب من البرنامج صلاحية فتح مجلد التحميلات" + (where?.let { " (" + com.wetube.app.data.Settings.describe(it) + ")" } ?: "") +
+                        "، عشان كذا الحلقات المحفوظة ما تشتغل. اضغط «اختيار المجلد»، وادخل نفس المجلد، واضغط «استخدام هذا المجلد» ثم «سماح».",
+                        "The device took away the app's permission to open the downloads folder" + (where?.let { " (" + com.wetube.app.data.Settings.describe(it) + ")" } ?: "") +
+                        ", so saved videos cannot play. Tap \"Choose folder\", open the same folder, then tap \"Use this folder\" and \"Allow\"."))
+                },
+                confirmButton = { androidx.compose.material3.TextButton(onClick = {
+                    com.wetube.app.data.FolderAccess.dismiss()
+                    runCatching { folderPicker.launch(where) }
+                }) { Text(t("اختيار المجلد", "Choose folder")) } },
+                dismissButton = { androidx.compose.material3.TextButton(onClick = { com.wetube.app.data.FolderAccess.dismiss() }) { Text(t("لاحقًا", "Later")) } },
+            )
+        }
+
         // Automatic update check when the app opens.
         val update by com.wetube.app.data.Updater.available.collectAsState()
         var updateDismissed by remember { mutableStateOf(false) }

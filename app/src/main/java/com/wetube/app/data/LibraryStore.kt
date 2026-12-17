@@ -145,6 +145,14 @@ object LibraryStore {
         write(downloadsFile, list.map { it.toJson() })
     }
 
+    /** The same saved file, reached through a new address (keeps its place in the list). */
+    @Synchronized
+    fun relinkDownload(id: String, newUri: String) {
+        val list = _downloads.value.map { if (it.id == id) it.copy(uri = newUri) else it }
+        _downloads.value = list
+        write(downloadsFile, list.map { it.toJson() })
+    }
+
     @Synchronized
     fun removeDownload(id: String) {
         val list = _downloads.value.filterNot { it.id == id }
