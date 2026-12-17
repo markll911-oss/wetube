@@ -30,8 +30,14 @@ jobs:
       - name: Search, open and play a YouTube video (up to 3 tries)
         run: |
           for i in 1 2 3; do
-            timeout 300 bash .github/youtube-check/run.sh && exit 0
-            echo "try $i failed"; sleep 60
+            set +e; timeout 300 bash .github/youtube-check/run.sh; rc=$?; set -e
+            if [ $rc = 0 ]; then echo "YouTube OK: search, video page and audio download all work" >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+            if [ $rc = 3 ] && [ $i = 3 ]; then
+              echo "YouTube search OK; opening a video was blocked for GitHub's server address (\"confirm you're not a bot\"), which does not happen on home connections — inconclusive, not counted as broken" >> "$GITHUB_STEP_SUMMARY"
+              echo "::warning::YouTube video page blocked for this server IP (inconclusive)"
+              exit 0
+            fi
+            echo "try $i failed (exit $rc)"; sleep 60
           done
           echo "YouTube check FAILED: search or playback in the app is probably broken" >> "$GITHUB_STEP_SUMMARY"
           exit 1

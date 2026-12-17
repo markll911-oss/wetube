@@ -12,6 +12,7 @@ import org.schabi.newpipe.extractor.downloader.Downloader;
 import org.schabi.newpipe.extractor.downloader.Request;
 import org.schabi.newpipe.extractor.downloader.Response;
 import org.schabi.newpipe.extractor.exceptions.ReCaptchaException;
+import org.schabi.newpipe.extractor.exceptions.SignInConfirmNotBotException;
 import org.schabi.newpipe.extractor.search.SearchInfo;
 import org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper;
 import org.schabi.newpipe.extractor.stream.AudioStream;
@@ -61,7 +62,16 @@ public class YoutubeCheck {
         if (url == null) throw new IllegalStateException("search returned no videos");
         System.out.println("search ok: " + search.getRelatedItems().size() + " items, opening " + url);
 
-        StreamInfo info = StreamInfo.getInfo(yt, url);
+        StreamInfo info;
+        try {
+            info = StreamInfo.getInfo(yt, url);
+        } catch (SignInConfirmNotBotException e) {
+            // GitHub's servers are datacenter IPs, which YouTube often asks to "sign in to confirm you're not a
+            // bot". That says nothing about home connections like the user's, so it is not counted as broken.
+            System.out.println("WATCH BLOCKED FOR THIS IP (inconclusive): " + e.getMessage());
+            System.exit(3);
+            return;
+        }
         List<AudioStream> audio = info.getAudioStreams();
         System.out.println("video ok: '" + info.getName() + "', " + audio.size() + " audio / "
                 + info.getVideoOnlyStreams().size() + " video-only streams");
