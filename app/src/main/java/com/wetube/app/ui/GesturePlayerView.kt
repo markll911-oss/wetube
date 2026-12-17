@@ -121,11 +121,11 @@ class GesturePlayerView(context: Context) : PlayerView(context) {
                     val v = (startValue + dy / (height * 0.8f)).coerceIn(0f, 1f)
                     if (leftSide) {
                         window()?.let { w -> w.attributes = w.attributes.apply { screenBrightness = v.coerceAtLeast(0.01f) } }
-                        flash("☀ ${(v * 100).toInt()}%")
+                        flash(com.wetube.app.data.t("السطوع", "Brightness") + "  ${(v * 100).toInt()}%")
                     } else {
                         val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
                         audio.setStreamVolume(AudioManager.STREAM_MUSIC, (v * max).toInt(), 0)
-                        flash("🔊 ${(v * 100).toInt()}%")
+                        flash(com.wetube.app.data.t("الصوت", "Volume") + "  ${(v * 100).toInt()}%")
                     }
                     return true
                 }

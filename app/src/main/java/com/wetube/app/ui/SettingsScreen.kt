@@ -1,5 +1,6 @@
 package com.wetube.app.ui
 
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.filled.FastForward
 import com.wetube.app.data.t
@@ -153,10 +154,10 @@ fun SettingsScreen(onBack: () -> Unit = {}) {
                             androidx.compose.foundation.layout.Box(
                                 Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape)
                                     .background(if (themeMode == 1) lightC else darkC)
-                                    .then(if (accentIdx == i) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, androidx.compose.foundation.shape.CircleShape) else Modifier)
+                                    .then(if (accentIdx == i) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, androidx.compose.foundation.shape.CircleShape) else Modifier)
                                     .clickable { Settings.setAccent(ctx, i) },
                                 contentAlignment = Alignment.Center,
-                            ) { if (accentIdx == i) Text("✓", color = androidx.compose.ui.graphics.Color.White, fontWeight = FontWeight.Bold) }
+                            ) { if (accentIdx == i) androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Default.Check, name, tint = if (themeMode == 1) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color(0xFF0E1B1C), modifier = Modifier.size(20.dp)) }
                         }
                     }
                 }

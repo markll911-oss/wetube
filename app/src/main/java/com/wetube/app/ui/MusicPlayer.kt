@@ -89,8 +89,8 @@ fun MusicPlayer(colors: ArtColors, modifier: Modifier = Modifier) {
         val art = min(maxWidth * 0.62f, 340.dp)
         Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
-                Modifier.size(art).scale(artScale).shadow(24.dp, RoundedCornerShape(28.dp))
-                    .clip(RoundedCornerShape(28.dp)).background(Color(0xFF263038)),
+                Modifier.size(art).scale(artScale)
+                    .clip(RoundedCornerShape(12.dp)).background(Color(0xFF1D3435)),
                 contentAlignment = Alignment.Center,
             ) {
                 if (cur.thumbnail != null) AsyncImage(cur.thumbnail, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)

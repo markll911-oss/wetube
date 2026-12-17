@@ -214,9 +214,13 @@ fun HomeScreen(state: HomeState, actions: VideoActions, onOpen: (VideoItem) -> U
         Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.foundation.Image(
                 androidx.compose.ui.res.painterResource(com.wetube.app.R.drawable.logo_round), "WeTube",
-                Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)),
+                Modifier.size(32.dp).clip(androidx.compose.foundation.shape.CircleShape),
             )
-            Text("WeTube", fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = (-0.5).sp,
+            // Two-tone wordmark: "Tube" in the amber of the logo's play triangle.
+            Text(androidx.compose.ui.text.buildAnnotatedString {
+                    append("We")
+                    pushStyle(androidx.compose.ui.text.SpanStyle(color = Amber)); append("Tube"); pop()
+                }, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp,
                 fontFamily = androidx.compose.ui.text.font.FontFamily.Default,
                 modifier = Modifier.padding(start = 8.dp).weight(1f),
                 style = androidx.compose.ui.text.TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr))
@@ -232,24 +236,30 @@ fun HomeScreen(state: HomeState, actions: VideoActions, onOpen: (VideoItem) -> U
                 t("الكل", "All") to "", t("مسلسلات", "Series") to t("مسلسل مترجم الحلقة", "drama episode"),
                 t("مسلسلات باكستانية", "Pakistani dramas") to "مسلسل باكستاني مترجم الحلقة",
                 t("أغاني", "Music") to t("اغاني", "music"), t("أفلام", "Movies") to t("فيلم كامل", "full movie"),
-                t("🔴 مباشر", "🔴 Live") to "\u0000live",
+                t("مباشر", "Live") to "\u0000live",
             )
-            androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+            // Text tabs with an amber underline under the chosen one, over a hairline.
+            Box {
+            androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 8.dp),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp)) {
                 items(topics.size) { i ->
                     val (label, q) = topics[i]
                     val selected = if (q.isEmpty()) state.shownQuery.isEmpty() else state.shownQuery == q
-                    Box(Modifier.height(32.dp).clip(RoundedCornerShape(8.dp))
-                        .background(if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceContainerHighest)
+                    Column(Modifier.clip(RoundedCornerShape(6.dp))
                         .clickable {
                             if (q == "\u0000live") onOpenLive()
                             else if (q.isEmpty()) { state.query = ""; state.shownQuery = ""; state.results = emptyList() }
                             else { search(q); state.query = "" }
-                        }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                        Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium,
-                            color = if (selected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface)
+                        }.padding(horizontal = 8.dp).padding(top = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(label, fontSize = 14.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+                        Box(Modifier.padding(top = 6.dp).height(2.dp).width(if (selected) 28.dp else 0.dp)
+                            .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(1.dp)))
                     }
                 }
+            }
+            androidx.compose.material3.HorizontalDivider(Modifier.align(Alignment.BottomCenter), thickness = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant)
             }
         }
         LaunchedEffect(searchOpen) { if (searchOpen) runCatching { searchFocus.requestFocus() } }
@@ -263,7 +273,7 @@ fun HomeScreen(state: HomeState, actions: VideoActions, onOpen: (VideoItem) -> U
                 OutlinedTextField(
                     value = state.query,
                     onValueChange = { state.query = it },
-                    placeholder = { Text(t("ابحث أو الصق رابط فيديو…", "Search or paste a video link…")) },
+                    placeholder = { Text(t("دوّر على فيديو، أو الصق رابط", "Search, or paste a link")) },
                     leadingIcon = { Icon(Icons.Default.Search, null) },
                     trailingIcon = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -273,7 +283,7 @@ fun HomeScreen(state: HomeState, actions: VideoActions, onOpen: (VideoItem) -> U
                         }
                     },
                     singleLine = true,
-                    shape = RoundedCornerShape(28.dp),
+                    shape = RoundedCornerShape(10.dp),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { search(state.query) }),
                     modifier = Modifier.weight(1f).focusRequester(searchFocus)
@@ -312,7 +322,7 @@ fun HomeScreen(state: HomeState, actions: VideoActions, onOpen: (VideoItem) -> U
                 items(12) { VideoCardSkeleton() }
             }
             state.error != null -> Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                EmptyHint(t("حدث خطأ: ${state.error}", "Error: ${state.error}"), icon = androidx.compose.material.icons.Icons.Default.CloudOff)
+                EmptyHint(t("ما زبط البحث: ${state.error}", "Search didn't work: ${state.error}"), icon = androidx.compose.material.icons.Icons.Default.CloudOff)
                 Button(onClick = { search(state.shownQuery) }) { Text(t("إعادة المحاولة", "Try again")) }
             }
             else -> {
@@ -402,14 +412,14 @@ fun HomeScreen(state: HomeState, actions: VideoActions, onOpen: (VideoItem) -> U
                     if (!showingSearch) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             if (state.trending == null) SectionTitle(t("رائج الآن", "Trending"))
-                            else if (list.isEmpty()) EmptyHint(if (history.isEmpty()) t("ابحث عن أي فيديو أو أغنية للبدء", "Search for any video or song to get started") else "")
+                            else if (list.isEmpty()) EmptyHint(if (history.isEmpty()) t("دوّر على أي فيديو أو أغنية وتبدأ", "Look up any video or song to start") else "")
                             else SectionTitle(t("رائج الآن", "Trending"))
                         }
                     }
                     if (!showingSearch && state.trending == null) items(8) { VideoCardSkeleton() }
                     items(list, key = { it.url }) { v -> FeedCard(v, { onOpen(v) }, actions, edgeToEdge = phone) }
                     if (showingSearch && state.loadingMore) items(4) { VideoCardSkeleton() }
-                    if (showingSearch && list.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { EmptyHint(t("لا توجد نتائج", "No results"), icon = androidx.compose.material.icons.Icons.Default.SearchOff) }
+                    if (showingSearch && list.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { EmptyHint(t("ما لقيت شي بهذا الاسم. جرّب كلمة ثانية.", "Nothing by that name. Try another word."), icon = androidx.compose.material.icons.Icons.Default.SearchOff) }
                 }
             }
         }
