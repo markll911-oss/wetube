@@ -159,7 +159,16 @@ fun PlayerSurface(fullscreen: Boolean, onToggleFullscreen: () -> Unit, modifier:
         ) {
             coil.compose.AsyncImage(state.current?.thumbnail, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
         }
-        if (state.error != null) {
+        if (state.error != null && state.folderError) {
+            Column(
+                Modifier.align(Alignment.TopCenter).background(Color(0xAA8B0000)).padding(8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(state.error!!, color = Color.White)
+                androidx.compose.material3.Button(onClick = { com.wetube.app.data.FolderAccess.request() },
+                    modifier = Modifier.padding(top = 6.dp)) { Text(t("اختيار المجلد", "Choose folder")) }
+            }
+        } else if (state.error != null) {
             Text(
                 t("تعذّر التشغيل: ${state.error}", "Playback failed: ${state.error}"), color = Color.White,
                 modifier = Modifier.align(Alignment.TopCenter).background(Color(0xAA8B0000)).padding(8.dp)

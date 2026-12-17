@@ -699,8 +699,13 @@ object DownloadQueue {
         var moved = 0; var failed = 0
         all.forEachIndexed { i, d ->
             _moveStatus.value = t("جارٍ نقل الملفات ${i + 1} من ${all.size}…", "Moving files ${i + 1} of ${all.size}…")
-            val old = Uri.parse(d.uri)
+            val old = com.wetube.app.data.FolderAccess.resolve(context, d.uri) ?: Uri.parse(d.uri)
             val result = runCatching {
+                // Already in the chosen folder (e.g. the same folder picked again): nothing to copy.
+                inTree(tree, old)?.let { here ->
+                    if (here.toString() != d.uri) { LibraryStore.relinkDownload(d.id, here.toString()); LibraryStore.relinkLocal(d.uri, here.toString()) }
+                    return@runCatching
+                }
                 val write: (java.io.OutputStream) -> Unit = { o ->
                     context.contentResolver.openInputStream(old)!!.use { it.copyTo(o, 256 * 1024) }
                 }
@@ -712,8 +717,22 @@ object DownloadQueue {
             }
             if (result.isSuccess) moved++ else failed++
         }
+        // The old folder's permission is no longer needed once nothing is left in it.
+        com.wetube.app.data.FolderAccess.releaseUnused(context)
         _moveStatus.value = if (all.isEmpty()) null else
             t("تم نقل $moved ملف", "Moved $moved files") + (if (failed > 0) t(" (تعذّر نقل $failed)", " ($failed failed)") else "")
+    }
+
+    /** [file] addressed through [tree] when it is inside that folder, else null. */
+    private fun inTree(tree: Uri?, file: Uri): Uri? {
+        if (tree == null || file.scheme != "content" || file.authority != tree.authority) return null
+        return runCatching {
+            if (!android.provider.DocumentsContract.isTreeUri(file)) return null
+            val treeId = android.provider.DocumentsContract.getTreeDocumentId(tree)
+            val docId = android.provider.DocumentsContract.getDocumentId(file)
+            val inside = docId == treeId || (treeId.endsWith(":") && docId.startsWith(treeId)) || docId.startsWith("$treeId/")
+            if (inside) android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, docId) else null
+        }.getOrNull()
     }
 
     private fun deleteUri(context: Context, uri: Uri) {
@@ -761,7 +780,7 @@ object DownloadQueue {
     }
 
     fun deleteFile(context: Context, d: DownloadedFile) {
-        deleteUri(context, Uri.parse(d.uri))
+        deleteUri(context, com.wetube.app.data.FolderAccess.resolve(context, d.uri) ?: Uri.parse(d.uri))
         LibraryStore.removeDownload(d.id)
         // Playlists keep the episode, pointing back to its online copy.
         LibraryStore.unlinkLocal(d.uri, d.toVideoItem().copy(localUri = null, localIsAudio = false))
