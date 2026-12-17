@@ -187,7 +187,7 @@ fun ChannelScreen(url: String, actions: VideoActions, onBack: () -> Unit, onOpen
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (!embedded || openList != null || searching)
                 IconButton(onClick = { if (openList != null) openList = null else if (searching) { searching = false; query = "" } else onBack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, t("رجوع", "Back")) }
-            if (searching) OutlinedTextField(query, { query = it; tab = 1 }, singleLine = true, shape = RoundedCornerShape(24.dp),
+            if (searching) OutlinedTextField(query, { query = it; tab = 1 }, singleLine = true, shape = RoundedCornerShape(10.dp),
                 placeholder = { Text(t("ابحث في القناة", "Search this channel")) }, modifier = Modifier.weight(1f).height(52.dp),
                 trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Default.Clear, null) } })
             else Text(openList?.name ?: p?.channel?.name ?: "", fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -237,7 +237,7 @@ fun ChannelScreen(url: String, actions: VideoActions, onBack: () -> Unit, onOpen
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.onSurface, contentColor = MaterialTheme.colorScheme.surface)) {
                             Text(t("اشتراك", "Subscribe"), fontWeight = FontWeight.Bold)
                         }
-                    } else if (error != null) EmptyHint(t("حدث خطأ: $error", "Error: $error"))
+                    } else if (error != null) EmptyHint(t("ما زبط التحميل: $error", "Couldn't load: $error"))
                 }
             }
             // Tabs.

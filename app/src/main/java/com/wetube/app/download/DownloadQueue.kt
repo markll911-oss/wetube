@@ -679,7 +679,13 @@ object DownloadQueue {
         )
         val uri = android.provider.DocumentsContract.createDocument(resolver, parent, mime, name)
             ?: throw IOException(t("تعذّر إنشاء الملف في المجلد المختار", "Could not create the file in the chosen folder"))
-        resolver.openOutputStream(uri)!!.use(write)
+        try {
+            (resolver.openOutputStream(uri) ?: throw IOException(t("تعذّر الكتابة في المجلد المختار", "Could not write to the chosen folder"))).use(write)
+        } catch (e: Exception) {
+            // Don't leave an empty or half-written file behind in the user's folder.
+            runCatching { android.provider.DocumentsContract.deleteDocument(resolver, uri) }
+            throw e
+        }
         return uri
     }
 

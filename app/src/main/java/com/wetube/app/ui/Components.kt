@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.material.icons.filled.Settings
 import com.wetube.app.data.t
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -83,8 +84,7 @@ fun Thumb(url: String?, duration: Long, modifier: Modifier = Modifier, audio: Bo
     Box(
         modifier
             .aspectRatio(16f / 9f)
-            .shadow(6.dp, RoundedCornerShape(16.dp), clip = false)
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(6.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
     ) {
         if (url != null) {
@@ -99,28 +99,26 @@ fun Thumb(url: String?, duration: Long, modifier: Modifier = Modifier, audio: Bo
         if (d.isNotEmpty()) {
             Text(
                 d, color = Color.White, fontSize = 12.sp,
-                modifier = Modifier.align(Alignment.BottomStart).padding(6.dp)
-                    .background(Color(0xCC000000), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp)
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Default,
+                style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+                modifier = Modifier.align(Alignment.BottomStart).padding(5.dp)
+                    .background(Color(0xD90E1B1C), RoundedCornerShape(3.dp)).padding(horizontal = 5.dp, vertical = 1.dp)
             )
         }
         if (watched != null && watched > 0f) {
-            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color(0x66000000)))
-            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(watched).height(4.dp).background(MaterialTheme.colorScheme.secondary))
+            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x66000000)))
+            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(watched).height(3.dp).background(MaterialTheme.colorScheme.primary))
         }
     }
 }
 
 @Composable
 fun VideoCard(item: VideoItem, onClick: () -> Unit, actions: VideoActions?, modifier: Modifier = Modifier) {
-    val src = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val pressed by src.collectIsPressedAsState()
-    val scale by androidx.compose.animation.core.animateFloatAsState(if (pressed) 0.97f else 1f, label = "press")
-    Column(modifier.graphicsLayer { scaleX = scale; scaleY = scale }.clip(RoundedCornerShape(18.dp))
-        .clickable(interactionSource = src, indication = androidx.compose.foundation.LocalIndication.current, onClick = onClick).padding(8.dp)) {
+    Column(modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(8.dp)) {
         Thumb(item.thumbnail, item.durationSec, Modifier.fillMaxWidth(), item.localIsAudio, item.key)
         Row(Modifier.padding(top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
-                Text(item.title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium, fontSize = 15.sp)
+                Text(item.title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 21.sp)
                 if (item.uploader.isNotBlank()) {
                     Text(item.uploader, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -135,7 +133,7 @@ fun VideoCard(item: VideoItem, onClick: () -> Unit, actions: VideoActions?, modi
 fun VideoRow(item: VideoItem, onClick: () -> Unit, actions: VideoActions?, modifier: Modifier = Modifier,
              highlighted: Boolean = false, trailing: @Composable (() -> Unit)? = null) {
     Row(
-        modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(16.dp))
+        modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(8.dp))
             .background(if (highlighted) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
             .clickable(onClick = onClick).padding(6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -143,7 +141,7 @@ fun VideoRow(item: VideoItem, onClick: () -> Unit, actions: VideoActions?, modif
         Thumb(item.thumbnail, item.durationSec, Modifier.width(150.dp), item.localIsAudio, item.key)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(item.title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+            Text(item.title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 20.sp)
             if (item.uploader.isNotBlank()) Text(item.uploader, maxLines = 1, fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -194,7 +192,9 @@ fun MoreMenu(item: VideoItem, actions: VideoActions) {
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
-    Text(text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = modifier.padding(horizontal = 12.dp, vertical = 10.dp))
+    // Quiet label over the section, not a shouting headline.
+    Text(text, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        letterSpacing = 0.2.sp, modifier = modifier.padding(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 8.dp))
 }
 
 @Composable
@@ -212,30 +212,23 @@ fun EmptyHint(text: String, modifier: Modifier = Modifier, icon: androidx.compos
     }
 }
 
-/** A small drawn illustration for empty pages: soft glowing disc, orbiting dots and the page's icon. */
+/**
+ * Plain line drawing for empty pages: the page's icon inside a thin frame, with a short amber stroke
+ * under it. No glow, no floating, no gradients.
+ */
 @Composable
 fun EmptyArt(icon: androidx.compose.ui.graphics.vector.ImageVector) {
-    val primary = MaterialTheme.colorScheme.primary
-    val second = MaterialTheme.colorScheme.secondary
-    val float = androidx.compose.animation.core.rememberInfiniteTransition(label = "empty")
-    val dy by float.animateFloat(-6f, 6f, androidx.compose.animation.core.infiniteRepeatable(
-        androidx.compose.animation.core.tween(1800), androidx.compose.animation.core.RepeatMode.Reverse), label = "dy")
-    Box(Modifier.size(170.dp), contentAlignment = Alignment.Center) {
-        androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-            val c = center; val r = size.minDimension / 2
-            drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(listOf(primary.copy(alpha = 0.35f), primary.copy(alpha = 0.0f)), c, r), r, c)
-            drawCircle(primary.copy(alpha = 0.18f), r * 0.55f, c)
-            drawCircle(primary.copy(alpha = 0.5f), r * 0.55f, c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx(),
-                pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 12f))))
-            drawCircle(second, 6.dp.toPx(), androidx.compose.ui.geometry.Offset(c.x + r * 0.72f, c.y - r * 0.38f))
-            drawCircle(primary, 4.dp.toPx(), androidx.compose.ui.geometry.Offset(c.x - r * 0.75f, c.y + r * 0.30f))
-            drawCircle(second.copy(alpha = 0.6f), 3.dp.toPx(), androidx.compose.ui.geometry.Offset(c.x - r * 0.35f, c.y - r * 0.78f))
+    val line = MaterialTheme.colorScheme.outline
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier.size(72.dp)
+                .border(1.5.dp, line, RoundedCornerShape(14.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Box(Modifier.offset(y = dy.dp).size(76.dp).clip(androidx.compose.foundation.shape.CircleShape)
-            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(primary, primary.copy(alpha = 0.7f)))),
-            contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(40.dp), tint = MaterialTheme.colorScheme.onPrimary)
-        }
+        Box(Modifier.padding(top = 10.dp).size(width = 22.dp, height = 3.dp).clip(RoundedCornerShape(2.dp))
+            .background(MaterialTheme.colorScheme.primary))
     }
 }
 
@@ -288,7 +281,7 @@ fun shortAge(item: VideoItem): String {
  */
 @Composable
 fun FeedCard(item: VideoItem, onClick: () -> Unit, actions: VideoActions?, edgeToEdge: Boolean, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(if (edgeToEdge) 0.dp else 12.dp)
+    val shape = RoundedCornerShape(if (edgeToEdge) 0.dp else 6.dp)
     Column(
         modifier.fillMaxWidth().padding(bottom = 18.dp)
             .then(if (edgeToEdge) Modifier else Modifier.padding(horizontal = 8.dp))
@@ -297,13 +290,14 @@ fun FeedCard(item: VideoItem, onClick: () -> Unit, actions: VideoActions?, edgeT
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).sharedVideo(item.url).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
             if (item.thumbnail != null) coil.compose.AsyncImage(item.thumbnail, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
             val d = formatDuration(item.durationSec)
-            if (d.isEmpty() && !item.isLocal && item.url.isNotBlank()) Text(t("● مباشر", "● LIVE"), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).background(Color(0xFFCC0000), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 1.dp))
+            if (d.isEmpty() && !item.isLocal && item.url.isNotBlank()) Text(t("مباشر", "LIVE"), color = Color(0xFF0E1B1C), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).background(Amber, RoundedCornerShape(3.dp)).padding(horizontal = 6.dp, vertical = 1.dp))
             if (d.isNotEmpty()) Text(
                 d, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium,
                 fontFamily = androidx.compose.ui.text.font.FontFamily.Default,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
-                    .background(Color(0xCC000000), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
+                style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp)
+                    .background(Color(0xD90E1B1C), RoundedCornerShape(3.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
             )
             val progressMap by com.wetube.app.data.LibraryStore.progress.collectAsState()
             val watched = progressMap[item.key]
@@ -324,7 +318,7 @@ fun FeedCard(item: VideoItem, onClick: () -> Unit, actions: VideoActions?, edgeT
                 else Text(item.uploader.take(1).uppercase(), fontWeight = FontWeight.Bold)
             }
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text(item.title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
+                Text(item.title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
                 val meta = listOf(item.uploader, com.wetube.app.data.MoreSources.label(item.url),
                     compactViews(item.viewCount).let { if (it.isEmpty()) "" else t("$it مشاهدة", "$it views") }, shortAge(item))
                     .filter { it.isNotBlank() }.joinToString(" · ")

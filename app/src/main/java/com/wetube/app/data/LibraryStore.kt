@@ -54,7 +54,7 @@ object LibraryStore {
         runCatching {
             if (resumeFile.exists()) {
                 val o = org.json.JSONObject(resumeFile.readText())
-                val r = HashMap<String, Long>(); val pr = HashMap<String, Float>()
+                val r = LinkedHashMap<String, Long>(); val pr = LinkedHashMap<String, Float>()
                 o.keys().forEach { k -> val e = o.getJSONArray(k); r[k] = e.getLong(0); pr[k] = e.getDouble(1).toFloat() }
                 _resume.value = r; _progress.value = pr
             }
@@ -67,11 +67,21 @@ object LibraryStore {
         (0 until arr.length()).map { arr.getJSONObject(it) }
     }.getOrDefault(emptyList())
 
+    /** Saves happen one after another on their own thread, so the screen never waits for the disk. */
+    private val disk = java.util.concurrent.Executors.newSingleThreadExecutor()
+
     private fun write(f: File, items: List<org.json.JSONObject>) {
-        val arr = JSONArray().apply { items.forEach { put(it) } }
-        val tmp = File(f.parentFile, f.name + ".tmp")
-        tmp.writeText(arr.toString())
-        tmp.renameTo(f)
+        val text = JSONArray().apply { items.forEach { put(it) } }.toString()
+        writeLater(f, text)
+    }
+
+    /** A full disk or a write error must never close the app: the list stays in memory and is saved next time. */
+    private fun writeLater(f: File, text: String) = disk.execute {
+        runCatching {
+            val tmp = File(f.parentFile, f.name + ".tmp")
+            tmp.writeText(text)
+            if (!tmp.renameTo(f)) { f.writeText(text); tmp.delete() }
+        }
     }
 
     @Synchronized
@@ -177,8 +187,11 @@ object LibraryStore {
         val r = _resume.value.toMutableMap(); val pr = _progress.value.toMutableMap()
         if (posMs < 5_000 || posMs > durMs - 15_000) {
             r.remove(key)
-            if (posMs > durMs - 15_000) pr[key] = 1f else pr.remove(key)
+            pr.remove(key)
+            if (posMs > durMs - 15_000) pr[key] = 1f
         } else {
+            // Move it to the end, so the entries dropped below are the ones watched longest ago.
+            r.remove(key); pr.remove(key)
             r[key] = posMs; pr[key] = posMs.toFloat() / durMs
         }
         // Keep the most recent 300 entries.
@@ -190,7 +203,7 @@ object LibraryStore {
             lastResumeWrite = now
             val o = org.json.JSONObject()
             pr.forEach { (k, v) -> o.put(k, org.json.JSONArray().put(r[k] ?: 0L).put(v.toDouble())) }
-            runCatching { resumeFile.writeText(o.toString()) }
+            writeLater(resumeFile, o.toString())
         }
     }
 

@@ -20,10 +20,18 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 
 val Teal = Color(0xFF14A3A1)
-val Sun = Color(0xFFF4D35E)
+/** Amber of the play triangle in the logo. */
+val Amber = Color(0xFFF2A72B)
+val Sun = Amber
+
+/** Neutrals taken from the logo: deep ink teal and cream, instead of plain greys. */
+private val Ink = Color(0xFF0E1B1C)
+private val Cream = Color(0xFFF3E9D6)
+private val Mist = Color(0xFF8FA5A2)
 
 /** Accent choices: name, dark-theme tone, light-theme tone. */
 val Accents = listOf(
+    Triple(t("كهرماني", "Amber"), Amber, Color(0xFF9A5A00)),
     Triple(t("فيروزي", "Teal"), Color(0xFF14A3A1), Color(0xFF00696A)),
     Triple(t("أزرق", "Blue"), Color(0xFF6EA8FF), Color(0xFF1F5FBF)),
     Triple(t("بنفسجي", "Purple"), Color(0xFFB79CFF), Color(0xFF6A3FC8)),
@@ -33,28 +41,28 @@ val Accents = listOf(
 
 private fun darkScheme(primary: Color) = darkColorScheme(
     primary = primary,
-    onPrimary = Color(0xFF0B1215),
-    primaryContainer = primary.copy(alpha = 0.28f).compositeOver(Color(0xFF0F0F0F)),
-    onPrimaryContainer = Color(0xFFE6F4F4),
-    secondaryContainer = primary.copy(alpha = 0.28f).compositeOver(Color(0xFF0F0F0F)),
-    onSecondaryContainer = Color(0xFFE6F4F4),
-    secondary = Sun,
-    onSecondary = Color(0xFF2A2200),
-    background = Color(0xFF0F0F0F),
-    onBackground = Color(0xFFF1F1F1),
-    surface = Color(0xFF0F0F0F),
-    onSurface = Color(0xFFF1F1F1),
-    surfaceVariant = Color(0xFF272727),
-    onSurfaceVariant = Color(0xFFAAAAAA),
-    surfaceContainer = Color(0xFF1C1C1C),
-    surfaceContainerHigh = Color(0xFF272727),
-    surfaceContainerHighest = Color(0xFF303030),
-    outline = Color(0xFF4D4D4D),
-    outlineVariant = Color(0xFF3A3A3A),
-    surfaceContainerLow = Color(0xFF161616),
-    surfaceContainerLowest = Color(0xFF0A0A0A),
-    surfaceBright = Color(0xFF303030),
-    surfaceDim = Color(0xFF0F0F0F),
+    onPrimary = Ink,
+    primaryContainer = primary.copy(alpha = 0.22f).compositeOver(Ink),
+    onPrimaryContainer = Cream,
+    secondaryContainer = primary.copy(alpha = 0.22f).compositeOver(Ink),
+    onSecondaryContainer = Cream,
+    secondary = primary,
+    onSecondary = Ink,
+    background = Ink,
+    onBackground = Cream,
+    surface = Ink,
+    onSurface = Cream,
+    surfaceVariant = Color(0xFF162A2B),
+    onSurfaceVariant = Mist,
+    surfaceContainer = Color(0xFF122324),
+    surfaceContainerHigh = Color(0xFF162A2B),
+    surfaceContainerHighest = Color(0xFF1D3435),
+    outline = Color(0xFF3A5254),
+    outlineVariant = Color(0xFF22393A),
+    surfaceContainerLow = Color(0xFF112021),
+    surfaceContainerLowest = Color(0xFF0A1415),
+    surfaceBright = Color(0xFF1D3435),
+    surfaceDim = Ink,
     surfaceTint = Color.Transparent,
     error = Color(0xFFFF8A80),
 )
@@ -63,23 +71,23 @@ private fun lightScheme(primary: Color) = androidx.compose.material3.lightColorS
     primary = primary,
     onPrimary = Color.White,
     primaryContainer = primary.copy(alpha = 0.16f).compositeOver(Color.White),
-    onPrimaryContainer = Color(0xFF0B1F24),
-    secondaryContainer = primary.copy(alpha = 0.16f).compositeOver(Color.White),
-    onSecondaryContainer = Color(0xFF0B1F24),
-    secondary = Color(0xFFC79100),
+    onPrimaryContainer = Color(0xFF13292A),
+    secondaryContainer = primary.copy(alpha = 0.16f).compositeOver(Color(0xFFFBF7EF)),
+    onSecondaryContainer = Color(0xFF13292A),
+    secondary = primary,
     onSecondary = Color.White,
-    background = Color(0xFFFFFFFF),
-    onBackground = Color(0xFF0F0F0F),
-    surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF0F0F0F),
-    surfaceVariant = Color(0xFFF2F2F2),
-    onSurfaceVariant = Color(0xFF606060),
-    surfaceContainer = Color(0xFFF7F7F7),
-    surfaceContainerHigh = Color(0xFFF2F2F2),
-    surfaceContainerHighest = Color(0xFFE5E5E5),
-    outline = Color(0xFF8A969F),
-    outlineVariant = Color(0xFFE0E0E0),
-    surfaceContainerLow = Color(0xFFFAFAFA),
+    background = Color(0xFFFBF7EF),
+    onBackground = Color(0xFF13292A),
+    surface = Color(0xFFFBF7EF),
+    onSurface = Color(0xFF13292A),
+    surfaceVariant = Color(0xFFF1EADC),
+    onSurfaceVariant = Color(0xFF5C6E6C),
+    surfaceContainer = Color(0xFFF5EFE3),
+    surfaceContainerHigh = Color(0xFFF1EADC),
+    surfaceContainerHighest = Color(0xFFE8DFCD),
+    outline = Color(0xFF8A9896),
+    outlineVariant = Color(0xFFE3DACA),
+    surfaceContainerLow = Color(0xFFF8F3EA),
     surfaceContainerLowest = Color.White,
     surfaceTint = Color.Transparent,
     error = Color(0xFFBA1A1A),
@@ -116,8 +124,9 @@ fun WeTubeTheme(content: @Composable () -> Unit) {
             surfaceContainerLowest = Color.Black, surfaceContainerLow = Color(0xFF0A0A0A),
             surfaceContainer = Color(0xFF0E0E0E), surfaceContainerHigh = Color(0xFF161616),
             surfaceContainerHighest = Color(0xFF1E1E1E), surfaceVariant = Color(0xFF1A1A1A),
-            primaryContainer = a.second.copy(alpha = 0.28f).compositeOver(Color.Black),
-            secondaryContainer = a.second.copy(alpha = 0.28f).compositeOver(Color.Black),
+            primaryContainer = a.second.copy(alpha = 0.22f).compositeOver(Color.Black),
+            secondaryContainer = a.second.copy(alpha = 0.22f).compositeOver(Color.Black),
+            outlineVariant = Color(0xFF1E2A2A),
         )
         dark -> darkScheme(a.second)
         else -> lightScheme(a.third)

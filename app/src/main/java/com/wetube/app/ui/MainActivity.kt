@@ -3,6 +3,8 @@
 package com.wetube.app.ui
 
 import androidx.compose.material.icons.filled.Subscriptions
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.ui.draw.shadow
@@ -275,7 +277,7 @@ class MainActivity : ComponentActivity() {
                             runCatching { com.wetube.app.download.DownloadQueue.saveToGallery(ctx, item) }
                         }
                         android.widget.Toast.makeText(ctx,
-                            if (r.isSuccess) com.wetube.app.data.t("تم الحفظ في الاستوديو ✓", "Saved to gallery ✓")
+                            if (r.isSuccess) com.wetube.app.data.t("انحفظ في الاستوديو", "Saved to gallery")
                             else com.wetube.app.data.t("تعذّر الحفظ: ", "Could not save: ") + r.exceptionOrNull()?.message,
                             android.widget.Toast.LENGTH_LONG).show()
                     }
@@ -368,7 +370,7 @@ class MainActivity : ComponentActivity() {
                         exit = androidx.compose.animation.slideOutVertically { it } + androidx.compose.animation.fadeOut(),
                     ) { MiniPlayer { stack.add(Screen.Watch) } }
                     if (!wide) {
-                        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Row(
                             Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(top = 4.dp, bottom = 2.dp),
                             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly,
@@ -505,11 +507,10 @@ class MainActivity : ComponentActivity() {
                 .semantics { contentDescription = label },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(Modifier.size(width = 52.dp, height = 28.dp).clip(RoundedCornerShape(14.dp))
-                .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else androidx.compose.ui.graphics.Color.Transparent),
-                contentAlignment = Alignment.Center) {
-                Icon(icon, null, Modifier.size(24.dp), tint = if (selected) MaterialTheme.colorScheme.primary else c)
-            }
+            // A small amber dot marks the open tab, instead of a tinted pill.
+            Box(Modifier.size(4.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                .background(if (selected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent))
+            Icon(icon, null, Modifier.padding(top = 3.dp, bottom = 1.dp).size(24.dp), tint = c)
             Text(label, fontSize = 11.sp, maxLines = 1, color = c, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
         }
     }
@@ -548,7 +549,6 @@ class MainActivity : ComponentActivity() {
         val s by PlayerConnection.state.collectAsState()
         val c by PlayerConnection.controller.collectAsState()
         val cur = s.current ?: return
-        val art = rememberArtColors(cur.thumbnail, MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.primary)
         var progress by remember { mutableStateOf(0f) }
         androidx.compose.runtime.LaunchedEffect(c, s.mediaId) {
             while (true) {
@@ -572,11 +572,10 @@ class MainActivity : ComponentActivity() {
                     state = androidx.compose.foundation.gestures.rememberDraggableState { d -> dragY = (dragY + d).coerceAtLeast(0f) },
                     onDragStopped = { if (dragY > with(density) { 60.dp.toPx() }) close() else dragY = 0f },
                 )
-                .padding(horizontal = 12.dp, vertical = 4.dp)
-                .shadow(8.dp, RoundedCornerShape(18.dp))
-                .clip(RoundedCornerShape(18.dp))
-                .background(androidx.compose.ui.graphics.Brush.horizontalGradient(
-                    listOf(art.deep.copy(alpha = 0.95f), MaterialTheme.colorScheme.surfaceContainerHighest)))
+                .padding(horizontal = 8.dp, vertical = 4.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
                 .clickable(onClick = onOpen),
         ) {
         Row(
@@ -586,7 +585,10 @@ class MainActivity : ComponentActivity() {
             Thumb(cur.thumbnail, -1, Modifier.width(88.dp), cur.localIsAudio)
             Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                 Text(cur.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
-                Text(if (s.audioOnly) t("🎧 صوت فقط", "🎧 Audio only") else cur.uploader, maxLines = 1, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (s.audioOnly) Icon(Icons.Default.Headphones, null, Modifier.padding(end = 4.dp).size(13.dp), tint = MaterialTheme.colorScheme.primary)
+                    Text(if (s.audioOnly) t("صوت فقط", "Audio only") else cur.uploader, maxLines = 1, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
             IconButton(onClick = { c?.let { if (it.isPlaying) it.pause() else it.play() } }) {
                 Icon(if (s.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, t("تشغيل/إيقاف", "Play/Pause"), Modifier.size(30.dp))
@@ -594,8 +596,8 @@ class MainActivity : ComponentActivity() {
             IconButton(onClick = { c?.seekToNextMediaItem() }, enabled = s.index < s.count - 1) { Icon(Icons.Default.SkipNext, t("التالي", "Next")) }
             IconButton(onClick = close) { Icon(Icons.Default.Close, t("إغلاق", "Close")) }
         }
-        Box(Modifier.fillMaxWidth().height(3.dp).background(art.accent.copy(alpha = 0.2f))) {
-            Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(art.accent))
+        Box(Modifier.fillMaxWidth().height(2.dp).background(MaterialTheme.colorScheme.outlineVariant)) {
+            Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
         }
         }
     }

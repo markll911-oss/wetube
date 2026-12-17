@@ -203,7 +203,7 @@ fun DownloadsScreen(actions: VideoActions, onPlayList: (List<VideoItem>, Int, Bo
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
         }
         if (items.isEmpty()) item { EmptyHint(if (moved > 0) t("كل ملفاتك في قوائمك ($moved). افتح «قوائمي» عشان تشغلها.", "All your files are in your playlists ($moved). Open Playlists to play them.")
-            else t("لا توجد ملفات محفوظة بعد. اضغط «تحميل» على أي فيديو.", "No saved files yet. Tap \"Download\" on any video."), icon = androidx.compose.material.icons.Icons.Default.DownloadForOffline) }
+            else t("ما حمّلت شي للحين. اضغط «تحميل» تحت أي فيديو ويوصل هنا.", "Nothing downloaded yet. Tap \"Download\" under any video and it lands here."), icon = androidx.compose.material.icons.Icons.Default.DownloadForOffline) }
         itemsIndexed(shown, key = { _, f -> "f" + f.id }) { i, f ->
             var confirm by remember { mutableStateOf(false) }
             VideoRow(items[i], { onPlayList(items, i, false) }, actions.withDelete { confirm = true }, trailing = {
@@ -386,7 +386,7 @@ fun PlaylistDetailScreen(id: String, actions: VideoActions, onBack: () -> Unit, 
                     }
                 }) { Icon(Icons.Default.Build, null); Text(t(" إصلاح الحلقات الغلط", " Fix wrong episodes")) }
             }
-        } else item { EmptyHint(t("القائمة فارغة", "This playlist is empty"), icon = androidx.compose.material.icons.Icons.AutoMirrored.Filled.QueueMusic) }
+        } else item { EmptyHint(t("القائمة فاضية. ضيف لها من زر ⋮ على أي فيديو.", "Empty for now. Add to it from the ⋮ button on any video."), icon = androidx.compose.material.icons.Icons.AutoMirrored.Filled.QueueMusic) }
         itemsIndexed(p.items, key = { i, v -> "$i" + v.key }) { i, v ->
             VideoRow(v, { onPlayList(p.items, i, false) }, actions, trailing = {
                 // One small button so the title keeps its room (up / down / remove are inside).

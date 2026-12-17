@@ -34,8 +34,22 @@ object FolderAccess {
 
     private fun isTreeDoc(u: Uri) = u.scheme == "content" && runCatching { DocumentsContract.isTreeUri(u) }.getOrDefault(false)
 
-    private fun treeGrants(context: Context): List<Uri> = context.contentResolver.persistedUriPermissions
-        .filter { it.isReadPermission && isTreeDoc(it.uri) }.map { it.uri }
+    /**
+     * Folder permissions, asked from Android at most every 2 seconds: a long list of saved episodes is checked
+     * one by one when it starts playing, and asking for each one froze the screen for a moment.
+     */
+    @Volatile private var grantsCache: Pair<Long, List<Uri>>? = null
+
+    /** Call after taking or releasing a folder permission. */
+    fun forgetGrants() { grantsCache = null }
+
+    private fun treeGrants(context: Context): List<Uri> {
+        val now = android.os.SystemClock.elapsedRealtime()
+        grantsCache?.let { (t, list) -> if (now - t < 2_000) return list }
+        return context.contentResolver.persistedUriPermissions
+            .filter { it.isReadPermission && isTreeDoc(it.uri) }.map { it.uri }
+            .also { grantsCache = now to it }
+    }
 
     /** True when the document [docId] is the folder [treeId] or inside it. */
     private fun inside(treeId: String, docId: String) =
@@ -97,6 +111,7 @@ object FolderAccess {
         val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         runCatching { context.contentResolver.takePersistableUriPermission(tree, flags) }
             .onFailure { context.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        forgetGrants()
         if (Settings.lostTree != null && Settings.saveTree.value == null) runCatching { Settings.setSaveTree(context, tree) }
         relinkAll(context)
         // Files still out of reach: look for them by name in the chosen folder (and one level below).
@@ -158,6 +173,7 @@ object FolderAccess {
                         (if (p.isWritePermission) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0))
             }
         }
+        forgetGrants()
     }
 
     /** True when [e] (or what caused it) is Android refusing to read a file the app has no permission for. */

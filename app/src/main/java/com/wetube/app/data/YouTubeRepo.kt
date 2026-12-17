@@ -290,6 +290,9 @@ object YouTubeRepo {
             infoCache[url]?.let { (t, info) -> if (now - t < 60 * 60 * 1000) return info }
         }
         val info = try { StreamInfo.getInfo(yt, url) } catch (e: Exception) { noteError(e); throw e }
+        // Keep the cache small: drop expired entries, then the oldest ones past 30 videos.
+        infoCache.entries.removeIf { now - it.value.first >= 60 * 60 * 1000 }
+        while (infoCache.size >= 30) infoCache.entries.minByOrNull { it.value.first }?.let { infoCache.remove(it.key) } ?: break
         infoCache[url] = now to info
         return info
     }

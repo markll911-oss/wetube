@@ -1,7 +1,7 @@
 {
-  "version": "7.1",
-  "versionCode": 62,
+  "version": "7.2",
+  "versionCode": 63,
   "apk": "https://raw.githubusercontent.com/markll911-oss/wetube/main/releases/WeTube.apk",
-  "notes": "إصلاح خطأ «Permission Denial» لما تشغّل حلقة محفوظة في مجلد اخترته (بطاقة SD أو فلاشة): البرنامج الحين يحتفظ بصلاحية المجلد، ولو الجهاز سحبها يطلب منك تختار المجلد من جديد بزر واحد وتكمل الحلقة.",
-  "notes_en": "Fixed the 'Permission Denial' error when playing videos saved in a folder you chose (SD card or USB drive): the app keeps the folder's permission, and if the device takes it away it asks you to choose the folder again and playback continues."
+  "notes": "شكل جديد للبرنامج بألوان شعاره: فيروزي غامق وكريمي وكهرماني، زوايا أنعم بدون ظلال، تبويبات أوضح، وصفحات فاضية أبسط. اللون الكهرماني صار الافتراضي، وتقدر تغيّره من الإعدادات. وفيه إصلاحات للتحميل وحفظ الملفات.",
+  "notes_en": "A new look in the logo's colors: deep teal, cream and amber, flatter corners without shadows, clearer tabs and simpler empty pages. Amber is the new default accent (change it in Settings). Also fixes for downloads and saving files."
 }
