@@ -26,8 +26,8 @@ for k in low high; do curl -s -A "$UA" "$(cat $k.url)" > $k.m3u8; echo "== $k pl
 # download every segment of the best quality like the app does
 python3 - <<'P'
 import urllib.parse
-base=open('high.url').read().strip()
-L=open('high.m3u8').read().splitlines()
+base=open('low.url').read().strip()
+L=open('low.m3u8').read().splitlines()
 init=None; segs=[]
 import re
 for l in L:
@@ -39,7 +39,7 @@ print('init',bool(init),'segs',len(segs))
 P
 mkdir -p parts; i=0
 while read u; do printf -v n "%06d" $i; echo "url = \"$u\"" >> cfg; echo "output = \"parts/$n\"" >> cfg; i=$((i+1)); done < urls.txt
-curl -s -A "$UA" --parallel --parallel-max 16 --retry 5 -K cfg
+timeout 900 curl -s -A "$UA" --parallel --parallel-max 16 --retry 3 --max-time 60 -K cfg
 cat parts/* > joined.ts; ls -la joined.ts
 ffprobe -v error -show_format -show_streams joined.ts | grep -E "codec_name|profile|width|height|duration=|start_time|sample_rate|channels|nb_"
 echo "== timestamp jumps (video)"
@@ -69,3 +69,18 @@ P
 echo "== per-segment stream info changes"
 for f in parts/000000 parts/000001 parts/000002 $(ls parts | awk 'NR%200==0{print "parts/"$0}'); do echo $f; ffprobe -v error -show_entries stream=codec_name,width,height,sample_rate,profile,start_time -of csv=p=0 $f; done
 ffmpeg -v error -i joined.ts -c copy -f null - 2>&1 | tail -20
+
+echo "== keyframes"
+python3 - <<'Q'
+ks=[]
+for line in open('v.csv'):
+    p=line.strip().split(',')
+    if len(p)>2 and 'K' in p[2]:
+        try: ks.append(float(p[1] or p[0]))
+        except: pass
+print('key packets',len(ks),'first',ks[:15],'last',ks[-5:])
+Q
+echo "== pict types around 600s"
+ffprobe -v error -read_intervals 600%+30 -select_streams v:0 -show_entries frame=pts_time,pict_type,key_frame -of csv=p=0 joined.ts | awk -F, '$3=="I"||$1==1' | head -20
+echo "== NAL types sample"
+ffmpeg -v error -ss 600 -i joined.ts -t 20 -c:v copy -bsf:v trace_headers -f null - 2>&1 | grep -E "nal_unit_type|recovery" | sort | uniq -c | head
