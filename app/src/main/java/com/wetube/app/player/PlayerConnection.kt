@@ -62,7 +62,10 @@ object PlayerConnection {
     }
 
     private val autoScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
+    /** The queue entry autoplay already looked for a next video for (its key and place in the queue). */
     @Volatile private var autoFor: String? = null
+    /** The video playing at the last player event (a new video clears [autoFor], so a song played again looks again). */
+    private var lastKey: String? = null
     /** The video autoplay put at the end of the queue (replaced when the full episode list arrives). */
     @Volatile private var autoAdded: String? = null
     /** Videos played in this session, so autoplay does not go back to them. */
@@ -71,42 +74,63 @@ object PlayerConnection {
     /**
      * Autoplay (like YouTube): while the last video in the queue plays, line up what comes next, so it starts by
      * itself when this one ends. A series episode gets the next episode; anything else (a song, a video) gets the
-     * first related video not played yet.
+     * first related video not played yet. Saved songs and videos continue too: with internet from the related
+     * videos of the original, without internet with another saved file.
      */
     private fun autoNext(p: Player) {
-        val cur = p.currentMediaItem?.toVideoItem() ?: return
+        val item = p.currentMediaItem ?: return
+        val cur = item.toVideoItem() ?: return
+        if (cur.key != lastKey) { lastKey = cur.key; autoFor = null }
+        played.add(cur.key)
         if (cur.url.isNotBlank()) played.add(cur.url)
-        if (!com.wetube.app.data.Settings.autoplay.value || cur.isLocal || cur.url.isBlank()) return
+        if (!com.wetube.app.data.Settings.autoplay.value) return
         if (p.mediaItemCount == 0 || p.currentMediaItemIndex != p.mediaItemCount - 1) return
         if (p.repeatMode != Player.REPEAT_MODE_OFF) return
-        if (autoFor == cur.url) return
-        autoFor = cur.url
-        val audio = p.currentMediaItem?.mediaId?.let { MediaIds.isAudioOnly(it) } ?: false
+        val token = cur.key
+        if (autoFor == token) return
+        autoFor = token
+        val audio = MediaIds.isAudioOnly(item.mediaId) || (cur.isLocal && cur.localIsAudio)
         // The player may only be used on the main thread, so read the queue here, not in the background.
-        val queued = (0 until p.mediaItemCount).mapNotNull { p.getMediaItemAt(it).toVideoItem()?.url }.toSet()
+        val queued = (0 until p.mediaItemCount).mapNotNull { p.getMediaItemAt(it).toVideoItem() }
+            .flatMap { listOf(it.key, it.url) }.filter { it.isNotBlank() }.toSet()
         autoScope.launch {
             val next = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 runCatching { pickNext(cur, queued) }.getOrNull()
             }
+            val c = _controller.value ?: return@launch
+            val still = c.currentMediaItem?.toVideoItem()?.key == cur.key && c.currentMediaItemIndex == c.mediaItemCount - 1
             if (next == null) {
                 // Nothing found (e.g. no internet): try again in a little while.
                 kotlinx.coroutines.delay(20_000)
-                if (autoFor == cur.url) autoFor = null
+                if (autoFor == token) autoFor = null
                 _controller.value?.let { refresh(it) }
                 return@launch
             }
-            val c = _controller.value ?: return@launch
             // Still on the same video and still the last one? Then queue the next.
-            if (c.currentMediaItem?.toVideoItem()?.url != cur.url || c.currentMediaItemIndex != c.mediaItemCount - 1) return@launch
+            if (!still) return@launch
             val ended = c.playbackState == Player.STATE_ENDED
             c.addMediaItem(offline(next, audio).toMediaItem(audio))
-            autoAdded = next.url
+            autoAdded = next.url.ifBlank { next.key }
             // The video already ended while the next one was being found: start it now.
             if (ended) { c.seekToNextMediaItem(); c.prepare(); c.play() }
         }
     }
 
     private suspend fun pickNext(cur: VideoItem, queued: Set<String>): VideoItem? {
+        val seen = { v: VideoItem -> v.key in played || v.key in queued || (v.url.isNotBlank() && (v.url in played || v.url in queued)) }
+        if (cur.url.isNotBlank()) {
+            val online = runCatching { pickOnline(cur) { it.url == cur.url || seen(it) } }.getOrNull()
+            if (online != null) return online
+        }
+        // No internet (or a saved file without its link): play another saved file of the same kind.
+        if (!cur.isLocal) return null
+        return com.wetube.app.data.LibraryStore.downloads.value
+            .map { it.toVideoItem() }
+            .filter { it.localIsAudio == cur.localIsAudio && it.key != cur.key && !seen(it) }
+            .let { all -> all.firstOrNull { it.uploader.isNotBlank() && it.uploader == cur.uploader } ?: all.firstOrNull() }
+    }
+
+    private suspend fun pickOnline(cur: VideoItem, skip: (VideoItem) -> Boolean): VideoItem? {
         val ep = com.wetube.app.data.Episodes.number(cur.title)
         if (ep != null) {
             val eps = com.wetube.app.data.Episodes.find(cur, rounds = 2, fillGaps = false)
@@ -114,10 +138,19 @@ object PlayerConnection {
             // Not in the list yet: look for the next episode by its number on every source.
             com.wetube.app.data.Episodes.findEpisode(cur, ep + 1)?.let { return it }
         }
-        val related = if (com.wetube.app.data.MoreSources.isExtra(cur.url) || com.wetube.app.data.Dailymotion.isDm(cur.url))
-            com.wetube.app.data.YouTubeRepo.search(cur.title.take(60)).items
-        else com.wetube.app.data.YouTubeRepo.related(com.wetube.app.data.YouTubeRepo.streamInfo(cur.url))
-        return related.firstOrNull { it.url.isNotBlank() && it.url != cur.url && it.url !in played && it.url !in queued && it.durationSec != 0L }
+        val byTitle = suspend { com.wetube.app.data.YouTubeRepo.search(cur.title.take(60)).items }
+        val related = if (com.wetube.app.data.MoreSources.isExtra(cur.url) || com.wetube.app.data.Dailymotion.isDm(cur.url)) byTitle()
+        else runCatching { com.wetube.app.data.YouTubeRepo.related(com.wetube.app.data.YouTubeRepo.streamInfo(cur.url)) }
+            .getOrDefault(emptyList())
+            // YouTube sent no related videos (or the page failed): search for the same song instead.
+            .ifEmpty { byTitle() }
+        val fresh = related.filter { it.url.isNotBlank() && !skip(it) }
+        // Shorts and live streams have no length (-1 or 0): skip them. A song (up to 10 minutes) is followed by a
+        // song-length video, so a 3-hour compilation does not start after a 4-minute song.
+        val song = cur.durationSec in 1..600
+        return fresh.firstOrNull { it.durationSec > 0 && (!song || it.durationSec in 60..900) }
+            ?: fresh.firstOrNull { it.durationSec > 0 }
+            ?: fresh.firstOrNull { it.durationSec != 0L }
     }
 
     private fun refresh(p: Player) {
@@ -190,6 +223,7 @@ object PlayerConnection {
             appContext?.let { connect(it) }
             return
         }
+        autoFor = null; lastKey = null
         c.setMediaItems(items.map { offline(it, audioOnly).toMediaItem(audioOnly) }, start.coerceIn(0, items.lastIndex), C.TIME_UNSET)
         c.prepare()
         c.play()
