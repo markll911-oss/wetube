@@ -21,17 +21,20 @@ python3 - <<'P'
 import urllib.parse
 base=open('media.url').read().strip()
 segs=[urllib.parse.urljoin(base,l.strip()) for l in open('media.m3u8').read().splitlines() if l and not l.startswith('#')]
+segs=segs[:900]
 open('urls.txt','w').write('\n'.join(segs)); print('segments',len(segs))
 P
 mkdir -p parts
 i=0; : > cfg
 while read u; do printf -v n "%06d" $i; printf 'url = "%s"\noutput = "parts/%s"\n' "$u" "$n" >> cfg; i=$((i+1)); done < urls.txt
-curl -sL -A "$UA" --parallel --parallel-max 6 --retry 8 --retry-all-errors --fail --max-time 120 -K cfg || echo "some failed"
+timeout 900 curl -sL -A "$UA" --parallel --parallel-max 8 --retry 3 --retry-all-errors --fail --max-time 30 -K cfg || echo "some failed"
 # second pass for any missing / empty parts, one by one
-i=0; while read u; do printf -v n "%06d" $i; if [ ! -s parts/$n ]; then echo "retry $n"; curl -sL -A "$UA" --retry 8 --retry-all-errors --fail -o parts/$n "$u" || echo "FAILED $n"; fi; i=$((i+1)); done < urls.txt
+i=0; while read u; do printf -v n "%06d" $i; if [ ! -s parts/$n ]; then echo "retry $n"; timeout 60 curl -sL -A "$UA" --retry 2 --fail --max-time 30 -o parts/$n "$u" || echo "FAILED $n"; fi; i=$((i+1)); done < urls.txt
 echo "parts: $(ls parts | wc -l), empty: $(find parts -size 0 | wc -l)"
 ls -l parts | awk 'NR>1{print $5}' | sort -n | awk '{a[NR]=$1} END{print "sizes min",a[1],"p5",a[int(NR*0.05)],"median",a[int(NR/2)],"max",a[NR]}'
 for f in parts/*; do s=$(stat -c%s $f); if [ $((s % 188)) -ne 0 ] || [ "$(head -c1 $f | xxd -p)" != "47" ]; then echo "odd segment $f size $s first $(head -c16 $f | xxd -p)"; fi; done | head -20
+# simulate bad pieces: one cut in half, one empty
+S=$(stat -c%s parts/000500); truncate -s $(( (S/2)/188*188 )) parts/000500; : > parts/000700
 cat parts/* > joined.ts; ls -la joined.ts
 ffprobe -v error -select_streams v:0 -show_entries packet=pts_time -of csv=p=0 joined.ts | python3 -c "
 import sys
@@ -43,4 +46,4 @@ for n,l in enumerate(sys.stdin):
     if prev is not None and t-prev>1: print('video gap',prev,'->',t); gaps.append(int(prev)-5)
     prev=max(prev or 0,t)
 print('video last',prev)
-open('/tmp/w/points','w').write(','.join(map(str,[2476]+gaps[:8])))"
+open('/tmp/w/points','w').write(','.join(map(str,[905,1505,2105]+gaps[:6])))"
