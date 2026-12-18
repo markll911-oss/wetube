@@ -2,12 +2,12 @@
 set -x
 UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36"
 Q='رحلة إلى القمر إسماعيل يس'
-curl -s -G "https://api.dailymotion.com/videos" --data-urlencode "search=$Q" --data-urlencode "fields=id,title,duration,owner.screenname" --data-urlencode "limit=10" | tee search.json
+curl -sL -G "https://api.dailymotion.com/videos" --data-urlencode "search=$Q" --data-urlencode "fields=id,title,duration,owner.screenname" --data-urlencode "limit=10" | tee search.json
 ID=$(python3 -c "import json;d=json.load(open('search.json'))['list'];c=[v for v in d if 3000<v['duration']<7000];print((c or d)[0]['id'])")
 echo "ID=$ID"
-curl -s -A "$UA" "https://www.dailymotion.com/player/metadata/video/$ID" > meta.json
+curl -sL -A "$UA" "https://www.dailymotion.com/player/metadata/video/$ID" > meta.json
 MASTER=$(python3 -c "import json;q=json.load(open('meta.json'))['qualities'];print(q['auto'][0]['url'])")
-curl -s -A "$UA" "$MASTER" > master.m3u8; cat master.m3u8 | sed 's/?.*//' | head -60
+curl -sL -A "$UA" "$MASTER" > master.m3u8; cat master.m3u8 | sed 's/?.*//' | head -60
 # lowest and highest variant
 python3 - <<'P'
 import re
@@ -22,7 +22,7 @@ v.sort()
 open('low.url','w').write(v[0][1]); open('high.url','w').write(v[-1][1])
 print([h for h,_ in v])
 P
-for k in low high; do curl -s -A "$UA" "$(cat $k.url)" > $k.m3u8; echo "== $k playlist"; grep -c EXTINF $k.m3u8; grep -v '^http\|^/' $k.m3u8 | grep -v EXTINF | sort | uniq -c | head -30; grep -n DISCONT $k.m3u8 | head; head -15 $k.m3u8 | sed 's/?.*//'; done
+for k in low high; do curl -sL -A "$UA" "$(cat $k.url)" > $k.m3u8; echo "== $k playlist"; grep -c EXTINF $k.m3u8; grep -v '^http\|^/' $k.m3u8 | grep -v EXTINF | sort | uniq -c | head -30; grep -n DISCONT $k.m3u8 | head; head -15 $k.m3u8 | sed 's/?.*//'; done
 # download every segment of the best quality like the app does
 python3 - <<'P'
 import urllib.parse
@@ -39,7 +39,7 @@ print('init',bool(init),'segs',len(segs))
 P
 mkdir -p parts; i=0
 while read u; do printf -v n "%06d" $i; echo "url = \"$u\"" >> cfg; echo "output = \"parts/$n\"" >> cfg; i=$((i+1)); done < urls.txt
-timeout 900 curl -s -A "$UA" --parallel --parallel-max 16 --retry 3 --max-time 60 -K cfg
+timeout 900 curl -sL -A "$UA" --parallel --parallel-max 16 --retry 3 --max-time 60 -K cfg
 cat parts/* > joined.ts; ls -la joined.ts
 ffprobe -v error -show_format -show_streams joined.ts | grep -E "codec_name|profile|width|height|duration=|start_time|sample_rate|channels|nb_"
 echo "== timestamp jumps (video)"
