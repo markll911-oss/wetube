@@ -448,15 +448,23 @@ object DownloadQueue {
                     currentCall = call
                     call.execute().use { r ->
                         if (!r.isSuccessful) throw HttpCodeException(r.code)
+                        val expected = r.body.contentLength()
+                        var got = 0L
                         FileOutputStream(tmp).use { out ->
                             r.body.byteStream().use { input ->
                                 while (true) {
                                     if (isCancelled(id)) throw InterruptedException()
                                     val n = input.read(buffer); if (n < 0) break
                                     out.write(buffer, 0, n)
+                                    got += n
                                 }
                             }
                         }
+                        // Dailymotion's servers sometimes send a piece cut short or not a video piece at all.
+                        // Joined into the film, such a piece makes the player hang at that spot, so get it again.
+                        if (expected > 0 && got != expected) throw IOException("piece cut short ($got of $expected)")
+                        if (got == 0L) throw IOException("empty piece")
+                        if (!fmp4 && dest.name != "init" && tmp.inputStream().use { it.read() } != 0x47) throw IOException("not a video piece")
                     }
                     tmp.renameTo(dest); return
                 } catch (e: IOException) {
