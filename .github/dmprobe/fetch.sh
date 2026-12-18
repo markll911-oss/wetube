@@ -30,6 +30,8 @@ curl -sL -A "$UA" --parallel --parallel-max 6 --retry 8 --retry-all-errors --fai
 # second pass for any missing / empty parts, one by one
 i=0; while read u; do printf -v n "%06d" $i; if [ ! -s parts/$n ]; then echo "retry $n"; curl -sL -A "$UA" --retry 8 --retry-all-errors --fail -o parts/$n "$u" || echo "FAILED $n"; fi; i=$((i+1)); done < urls.txt
 echo "parts: $(ls parts | wc -l), empty: $(find parts -size 0 | wc -l)"
+ls -l parts | awk 'NR>1{print $5}' | sort -n | awk '{a[NR]=$1} END{print "sizes min",a[1],"p5",a[int(NR*0.05)],"median",a[int(NR/2)],"max",a[NR]}'
+for f in parts/*; do s=$(stat -c%s $f); if [ $((s % 188)) -ne 0 ] || [ "$(head -c1 $f | xxd -p)" != "47" ]; then echo "odd segment $f size $s first $(head -c16 $f | xxd -p)"; fi; done | head -20
 cat parts/* > joined.ts; ls -la joined.ts
 ffprobe -v error -select_streams v:0 -show_entries packet=pts_time -of csv=p=0 joined.ts | python3 -c "
 import sys

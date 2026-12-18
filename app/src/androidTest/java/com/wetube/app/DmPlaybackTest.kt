@@ -38,6 +38,13 @@ class DmPlaybackTest {
         val points = (InstrumentationRegistry.getArguments().getString("points") ?: "0,600,2295,2476,2700,4000")
             .split(',').map { it.trim().toLong() * 1000 }
         for (p in points) Log.i(tag, "RESULT saved.mp4 @${p / 1000}s: " + check(out, p))
+        // Files saved before 7.0 were made with the old MediaMuxer remux: check those too.
+        val old = File(ctx.filesDir, "old.mp4")
+        val t1 = System.currentTimeMillis()
+        runCatching { MediaTools.remux(input, old) }.onFailure { Log.e(tag, "remux failed", it) }
+        Log.i(tag, "remux ms=${System.currentTimeMillis() - t1} size=${old.length()}")
+        out.delete()
+        for (p in points) Log.i(tag, "RESULT old.mp4 @${p / 1000}s: " + check(old, p))
     }
 
     /** Plays [f] from [startMs]: ok when the position moves 15 s within 60 s. */
