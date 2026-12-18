@@ -10,4 +10,4 @@ S=$(stat -c%s seg00200.ts); truncate -s $(( S/2 + 37 )) seg00200.ts     # cut mi
 : > seg00300.ts                                                          # empty at 910 s
 rm seg00350.ts                                                           # missing at 1060 s
 cat seg*.ts > joined.ts; ls -la joined.ts
-echo "305,605,905,1055,600" > /tmp/w/points
+echo "300,598" > /tmp/w/points

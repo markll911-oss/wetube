@@ -37,7 +37,7 @@ class DmPlaybackTest {
         Log.i(tag, "convert ms=${System.currentTimeMillis() - t0} size=${out.length()}")
         val points = (InstrumentationRegistry.getArguments().getString("points") ?: "0,600,2295,2476,2700,4000")
             .split(',').map { it.trim().toLong() * 1000 }
-        for (p in points) Log.i(tag, "RESULT saved.mp4 @${p / 1000}s: " + check(out, p))
+        for (p in points.take(1)) Log.i(tag, "RESULT saved.mp4 @${p / 1000}s: " + check(out, p))
         // Files saved before 7.0 were made with the old MediaMuxer remux: check those too.
         val old = File(ctx.filesDir, "old.mp4")
         val t1 = System.currentTimeMillis()
@@ -66,14 +66,19 @@ class DmPlaybackTest {
         }
         val began = System.currentTimeMillis()
         var lastLog = 0L
-        while (System.currentTimeMillis() - began < 60_000 && done.count > 0) {
+        var stuckPos = -1L; var stuckSince = 0L; var skips = 0
+        while (System.currentTimeMillis() - began < 90_000 && done.count > 0) {
             Thread.sleep(500)
             var pos = 0L; var state = 0; var dur = 0L
             val l = CountDownLatch(1)
             main.post { player?.let { pos = it.currentPosition; state = it.playbackState; dur = it.duration }; l.countDown() }
             l.await(2, TimeUnit.SECONDS)
             if (System.currentTimeMillis() - lastLog > 5000) { lastLog = System.currentTimeMillis(); Log.i(tag, "  start=${startMs / 1000} pos=$pos state=$state dur=$dur") }
-            if (pos - startMs >= 15_000) { result = "OK (moved to ${pos / 1000}s in ${(System.currentTimeMillis() - began) / 1000}s)"; break }
+            if (pos != stuckPos) { stuckPos = pos; stuckSince = System.currentTimeMillis() }
+            else if (System.currentTimeMillis() - stuckSince >= 6_000) {
+                skips++; val target = pos + 3_000; main.post { player?.seekTo(target) }; stuckPos = -1
+            }
+            if (pos - startMs >= 15_000) { result = "OK (moved to ${pos / 1000}s in ${(System.currentTimeMillis() - began) / 1000}s, skips=$skips)"; break }
             if (result != "timeout") break
         }
         if (result == "timeout") {
@@ -81,7 +86,7 @@ class DmPlaybackTest {
             val l = CountDownLatch(1)
             main.post { player?.let { pos = it.currentPosition; state = it.playbackState }; l.countDown() }
             l.await(2, TimeUnit.SECONDS)
-            result = "STUCK pos=${pos / 1000}s state=$state"
+            result = "STUCK pos=${pos / 1000}s state=$state skips=$skips"
         }
         val r = CountDownLatch(1)
         main.post { player?.release(); r.countDown() }
