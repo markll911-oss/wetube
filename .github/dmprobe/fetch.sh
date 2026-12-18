@@ -34,9 +34,11 @@ cat parts/* > joined.ts; ls -la joined.ts
 ffprobe -v error -select_streams v:0 -show_entries packet=pts_time -of csv=p=0 joined.ts | python3 -c "
 import sys
 prev=None
+gaps=[]
 for n,l in enumerate(sys.stdin):
     try: t=float(l.strip().split(',')[0])
     except: continue
-    if prev is not None and (t<prev or t-prev>1): print('video gap',prev,'->',t)
-    prev=t
-print('video last',prev)"
+    if prev is not None and t-prev>1: print('video gap',prev,'->',t); gaps.append(int(prev)-5)
+    prev=max(prev or 0,t)
+print('video last',prev)
+open('/tmp/w/points','w').write(','.join(map(str,[2476]+gaps[:8])))"
