@@ -1,7 +1,7 @@
 {
-  "version": "7.2",
-  "versionCode": 63,
+  "version": "7.3",
+  "versionCode": 64,
   "apk": "https://raw.githubusercontent.com/markll911-oss/wetube/main/releases/WeTube.apk",
-  "notes": "شكل جديد للبرنامج بألوان شعاره: فيروزي غامق وكريمي وكهرماني، زوايا أنعم بدون ظلال، تبويبات أوضح، وصفحات فاضية أبسط. اللون الكهرماني صار الافتراضي، وتقدر تغيّره من الإعدادات. وفيه إصلاحات للتحميل وحفظ الملفات.",
-  "notes_en": "A new look in the logo's colors: deep teal, cream and amber, flatter corners without shadows, clearer tabs and simpler empty pages. Amber is the new default accent (change it in Settings). Also fixes for downloads and saving files."
+  "notes": "إصلاح الأفلام المحفوظة من ديليموشن اللي تعلق وتدور: لو وقف الفيلم عند مكان تالف، البرنامج يقفز عنه ويكمل. والتحميلات الجديدة تعيد تحميل أي مقطع يوصل ناقص من ديليموشن.",
+  "notes_en": "Fix for saved Dailymotion films that hang on a spinner: playback now jumps over a broken spot and keeps going. New downloads re-fetch any piece Dailymotion sends broken."
 }
