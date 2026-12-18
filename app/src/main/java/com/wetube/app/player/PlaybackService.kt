@@ -128,6 +128,8 @@ class PlaybackService : MediaSessionService() {
         // instead of spinning forever.
         var stuckAt = -1L
         var stuckSince = 0L
+        var skipMs = SKIP_MS
+        var lastSkipTo = Long.MIN_VALUE / 2
         val watchdog = android.os.Handler(mainLooper)
         watchdog.post(object : Runnable {
             override fun run() {
@@ -138,11 +140,16 @@ class PlaybackService : MediaSessionService() {
                 val pos = player.currentPosition
                 if (item != null && item.mediaId.startsWith(MediaIds.LOCAL) && waiting) {
                     val now = android.os.SystemClock.elapsedRealtime()
-                    if (pos != stuckAt) { stuckAt = pos; stuckSince = now }
-                    else if (now - stuckSince >= STALL_MS) {
+                    if (pos != stuckAt) {
+                        // Playing well again for a while: next broken spot starts with a small jump.
+                        if (pos - lastSkipTo > 10_000) skipMs = SKIP_MS
+                        stuckAt = pos; stuckSince = now
+                    } else if (now - stuckSince >= STALL_MS) {
                         val dur = player.duration
-                        val target = pos + SKIP_MS
+                        val target = pos + skipMs
                         if (dur <= 0 || target < dur - 1000) player.seekTo(target) else player.seekToNextMediaItem()
+                        lastSkipTo = target
+                        skipMs = minOf(skipMs * 2, 30_000L) // a longer broken stretch: jump further each time
                         stuckAt = -1L
                     }
                 } else stuckAt = -1L
@@ -207,7 +214,7 @@ class PlaybackService : MediaSessionService() {
 
     private companion object {
         /** How long a saved film may sit at one spot before we jump over it. */
-        const val STALL_MS = 6_000L
+        const val STALL_MS = 5_000L
         /** How far to jump over a broken spot (Dailymotion pieces are 3 s long). */
         const val SKIP_MS = 3_000L
     }
