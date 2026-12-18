@@ -1,0 +1,13 @@
+name: Dailymotion download probe
+on:
+  push:
+    branches: [claude/project-thread-be3qxl]
+    paths: ['.github/dmprobe/**', '.github/workflows/dm-probe.yml']
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get -qq install -y ffmpeg >/dev/null
+      - run: mkdir w && cd w && bash ../.github/dmprobe/probe.sh
