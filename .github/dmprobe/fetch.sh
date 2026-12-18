@@ -1,0 +1,42 @@
+#!/bin/bash
+# Downloads every segment of a Dailymotion video (lowest quality) the way the app does and joins them.
+UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36"
+ID=${1:-x98pu1g}
+curl -sL -A "$UA" "https://www.dailymotion.com/player/metadata/video/$ID" > meta.json
+MASTER=$(python3 -c "import json;q=json.load(open('meta.json'))['qualities'];print(q['auto'][0]['url'])")
+curl -sL -A "$UA" "$MASTER" > master.m3u8
+grep STREAM-INF master.m3u8
+python3 - <<'P'
+import re, urllib.parse
+L=open('master.m3u8').read().splitlines()
+v=[]
+for i,l in enumerate(L):
+    if l.startswith('#EXT-X-STREAM-INF'):
+        h=int(re.search(r'RESOLUTION=\d+x(\d+)',l)[1]); u=[x for x in L[i+1:] if x and not x.startswith('#')][0].split('#cell')[0]
+        v.append((h,u))
+v.sort(); open('media.url','w').write(v[0][1])
+P
+curl -sL -A "$UA" "$(cat media.url)" > media.m3u8
+python3 - <<'P'
+import urllib.parse
+base=open('media.url').read().strip()
+segs=[urllib.parse.urljoin(base,l.strip()) for l in open('media.m3u8').read().splitlines() if l and not l.startswith('#')]
+open('urls.txt','w').write('\n'.join(segs)); print('segments',len(segs))
+P
+mkdir -p parts
+i=0; : > cfg
+while read u; do printf -v n "%06d" $i; printf 'url = "%s"\noutput = "parts/%s"\n' "$u" "$n" >> cfg; i=$((i+1)); done < urls.txt
+curl -sL -A "$UA" --parallel --parallel-max 6 --retry 8 --retry-all-errors --fail --max-time 120 -K cfg || echo "some failed"
+# second pass for any missing / empty parts, one by one
+i=0; while read u; do printf -v n "%06d" $i; if [ ! -s parts/$n ]; then echo "retry $n"; curl -sL -A "$UA" --retry 8 --retry-all-errors --fail -o parts/$n "$u" || echo "FAILED $n"; fi; i=$((i+1)); done < urls.txt
+echo "parts: $(ls parts | wc -l), empty: $(find parts -size 0 | wc -l)"
+cat parts/* > joined.ts; ls -la joined.ts
+ffprobe -v error -select_streams v:0 -show_entries packet=pts_time -of csv=p=0 joined.ts | python3 -c "
+import sys
+prev=None
+for n,l in enumerate(sys.stdin):
+    try: t=float(l.strip().split(',')[0])
+    except: continue
+    if prev is not None and (t<prev or t-prev>1): print('video gap',prev,'->',t)
+    prev=t
+print('video last',prev)"

@@ -15,6 +15,7 @@ android {
         targetSdk = 35
         versionCode = 63
         versionName = "7.2"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
@@ -68,6 +69,9 @@ dependencies {
 
     // MP3 encoder (pure-Java LAME port)
     implementation("de.sciss:jump3r:1.0.5")
+
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
 
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
 
