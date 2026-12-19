@@ -85,6 +85,10 @@ data class DownloadedFile(
     val sizeBytes: Long,
     val createdAt: Long,
     val durationSec: Long,
+    /** Sub-folder the file sits in (a series' name), or null when it is straight in the downloads folder. */
+    val folder: String? = null,
+    /** The copy made by "Save to Gallery", deleted together with the file. */
+    val galleryUri: String? = null,
 ) {
     fun toVideoItem() = VideoItem(
         url = sourceUrl, title = title, uploader = uploader, durationSec = durationSec,
@@ -95,6 +99,7 @@ data class DownloadedFile(
         .put("uploader", uploader).put("thumb", thumbnail ?: "").put("src", sourceUrl)
         .put("uri", uri).put("name", displayName).put("kind", kind.name)
         .put("size", sizeBytes).put("at", createdAt).put("duration", durationSec)
+        .put("folder", folder ?: "").put("gallery", galleryUri ?: "")
 
     companion object {
         fun fromJson(o: JSONObject) = DownloadedFile(
@@ -103,6 +108,7 @@ data class DownloadedFile(
             uri = o.getString("uri"), displayName = o.optString("name"),
             kind = runCatching { DownloadKind.valueOf(o.optString("kind")) }.getOrDefault(DownloadKind.VIDEO),
             sizeBytes = o.optLong("size"), createdAt = o.optLong("at"), durationSec = o.optLong("duration", -1),
+            folder = o.optString("folder").ifBlank { null }, galleryUri = o.optString("gallery").ifBlank { null },
         )
     }
 }

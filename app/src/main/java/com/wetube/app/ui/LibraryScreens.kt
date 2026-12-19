@@ -349,7 +349,7 @@ fun PlaylistDetailScreen(id: String, actions: VideoActions, onBack: () -> Unit, 
                         Triple(t("فيديو 720p", "Video 720p"), DownloadKind.VIDEO, 720), Triple(t("فيديو 360p (أصغر)", "Video 360p (smaller)"), DownloadKind.VIDEO, 360),
                     ).forEach { (label, kind, h) ->
                         TextButton(onClick = {
-                            online.forEach { DownloadQueue.enqueue(ctx, it, kind, h) }
+                            online.forEach { DownloadQueue.enqueue(ctx, it, kind, h, folder = p.name) }
                             android.widget.Toast.makeText(ctx, t("أُضيف ${online.size} ملف إلى التحميلات", "Added ${online.size} files to downloads"), android.widget.Toast.LENGTH_SHORT).show()
                             downloadAll = false
                         }, modifier = Modifier.fillMaxWidth()) { Text(label) }
