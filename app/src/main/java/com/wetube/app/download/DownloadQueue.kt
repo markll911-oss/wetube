@@ -899,6 +899,7 @@ object DownloadQueue {
         LibraryStore.removeDownload(d.id)
         // Playlists keep the episode, pointing back to its online copy.
         LibraryStore.unlinkLocal(d.uri, d.toVideoItem().copy(localUri = null, localIsAudio = false))
+        return true
     }
 
     /** Files watched to the end (except the one playing now). */
