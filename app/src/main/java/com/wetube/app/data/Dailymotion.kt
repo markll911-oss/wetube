@@ -76,8 +76,24 @@ object Dailymotion {
     }
 
     /** One page of search results (pages start at 1); second value = more pages exist. */
-    fun search(query: String, page: Int): Pair<List<VideoItem>, Boolean> =
-        list("/videos", mapOf("search" to query, "page" to page.toString(), "limit" to "15", "family_filter" to "true"))
+    fun search(query: String, page: Int, filter: SearchFilter = SearchFilter()): Pair<List<VideoItem>, Boolean> {
+        val p = mutableMapOf("search" to query, "page" to page.toString(), "limit" to "15", "family_filter" to "true")
+        // The search filters, asked from Dailymotion too; WeTube filters and sorts the mixed list again anyway.
+        when (filter.sort) {
+            SearchSort.NEWEST -> p["sort"] = "recent"
+            SearchSort.VIEWS -> p["sort"] = "visited"
+            else -> {}
+        }
+        if (filter.date != SearchDate.ANY)
+            p["created_after"] = (System.currentTimeMillis() / 1000 - filter.date.days * 24L * 3600).toString()
+        when (filter.length) {
+            SearchLength.SHORT -> p["shorter_than"] = "4"
+            SearchLength.MEDIUM -> { p["longer_than"] = "4"; p["shorter_than"] = "20" }
+            SearchLength.LONG -> p["longer_than"] = "20"
+            SearchLength.ANY -> {}
+        }
+        return list("/videos", p)
+    }
 
     fun trending(): List<VideoItem> =
         list("/videos", mapOf("sort" to "trending", "limit" to "15", "family_filter" to "true")).first
