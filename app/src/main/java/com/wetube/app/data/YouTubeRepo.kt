@@ -41,7 +41,8 @@ fun dedupe(items: List<VideoItem>): List<VideoItem> {
     }
 }
 
-private fun normWord(w: String): String {
+/** One spelling for Arabic words: أ/إ/آ → ا, ة → ه, ى → ي, no harakat, and no leading "ال" on longer words. */
+fun normWord(w: String): String {
     var x = w.lowercase()
         .replace(Regex("[إأآٱ]"), "ا").replace('ة', 'ه').replace('ى', 'ي').replace('ؤ', 'و').replace('ئ', 'ي')
         .replace(Regex("[\\u064B-\\u0652\\u0640]"), "") // harakat and tatweel
@@ -205,10 +206,11 @@ object YouTubeRepo {
             blockedUntil = System.currentTimeMillis() + 30 * 60 * 1000
     }
 
-    suspend fun search(query: String): SearchPage {
-        val k = query.trim().lowercase()
+    /** [skipYouTube]: search only the other sources (used for background lookups while YouTube is resting). */
+    suspend fun search(query: String, skipYouTube: Boolean = false): SearchPage {
+        val k = query.trim().lowercase() + if (skipYouTube) "\u0000noyt" else ""
         searchCache[k]?.let { (t, page) -> if (System.currentTimeMillis() - t < 10 * 60 * 1000) return page }
-        return searchFresh(query).also { page ->
+        return searchFresh(query, skipYouTube).also { page ->
             if (page.items.isNotEmpty()) {
                 if (searchCache.size > 200) searchCache.clear()
                 searchCache[k] = System.currentTimeMillis() to page
@@ -216,7 +218,7 @@ object YouTubeRepo {
         }
     }
 
-    private suspend fun searchFresh(query: String): SearchPage = kotlinx.coroutines.coroutineScope {
+    private suspend fun searchFresh(query: String, skipYouTube: Boolean): SearchPage = kotlinx.coroutines.coroutineScope {
         // Sources stopped in the weekly check (or turned off online) are skipped, so search stays fast.
         val on = SourceStatus::ok
         val dm = async(Dispatchers.IO) { if (on("dailymotion")) runCatching { Dailymotion.search(query, 1) }.getOrNull() else null }
@@ -225,6 +227,7 @@ object YouTubeRepo {
         val vk = async(Dispatchers.IO) { if (on("vk")) runCatching { Vk.search(query) }.getOrNull() else null }
         val ia = async(Dispatchers.IO) { if (on("archive")) runCatching { Archive.search(query) }.getOrNull() else null }
         val ytRes = withContext(Dispatchers.IO) {
+            if (skipYouTube) return@withContext Result.failure<Triple<List<VideoItem>, Page?, SearchQueryHandler>>(Exception("YouTube resting"))
             runCatching {
                 val handler = yt.searchQHFactory.fromQuery(query, listOf("videos"), "")
                 val info = SearchInfo.getInfo(yt, handler)

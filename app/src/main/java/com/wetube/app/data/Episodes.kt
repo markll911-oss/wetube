@@ -7,20 +7,35 @@ import kotlinx.coroutines.async
  */
 object Episodes {
     private val marker = Regex(
-        "(?:الحلقة|الحلقه|حلقة|حلقه|episode|ep\\.?|epi|part|قسط|الجزء)\\s*[#:\\-]?\\s*(\\d{1,4})",
+        "(?:الحلقة|الحلقه|حلقة|حلقه|episode|ep\\.?|epi|part|قسط|الجزء|(?<!\\p{L})ح\\.?(?=\\s*\\d))\\s*[#:\\-]?\\s*(\\d{1,4})",
         RegexOption.IGNORE_CASE,
     )
     private val generic = setOf(
         "مسلسل", "المسلسل", "مسلسلات", "للعربي", "بالعربي", "باكستانية", "تركية", "هندية", "كورية", "مترجمه", "مترجمة", "اردو", "urdu", "pakistani", "turkish", "indian", "مسلسلات", "drama", "dramas", "من", "مع", "دبلجة", "دبلجه", "مدبلجة", "عربية", "عربيه", "بالعربية", "dubbed", "dub", "series", "season", "الموسم", "باكستاني", "الباكستاني", "التركي", "الهندي", "الكوري", "للعرب", "مترجمه", "مدبلجه", "بجودة", "عالية", "تركي", "هندي", "كوري", "مترجم", "مترجمة", "مدبلج", "مدبلجة", "عربي", "العربية", "بالعربي", "باللغة",
         "كامل", "كاملة", "الحلقة", "الحلقه", "حلقة", "full", "episode", "ep", "hd", "official", "drama", "subtitles", "sub",
         "eng", "english", "arabic", "new", "promo", "teaser", "-", "|", "the",
-    )
+    ).map(::normWord).toSet()
 
     fun number(title: String): Int? = marker.find(title)?.groupValues?.get(1)?.toIntOrNull()
 
+    /** Name words in one spelling, so "الفرار", "فرار" and "الفرار" with other hamza/taa forms all match. */
     private fun words(s: String) = s.lowercase()
         .replace(Regex("[\\[\\](){}|،,:.!؟?\"'«»#\\-_/]"), " ")
-        .split(Regex("\\s+")).filter { it.length > 1 && it !in generic && it.none { c -> c.isDigit() } }
+        .split(Regex("\\s+")).map(::normWord).filter { it.length > 1 && it !in generic && it.none { c -> c.isDigit() } }
+
+    /** The name as the uploader wrote it (with "ال"), for searching: sites match the written word, not our spelling. */
+    private fun searchName(title: String): String {
+        val n = seriesName(title).replace(Regex("^\\s*(?:مسلسل|المسلسل)\\s+"), "")
+        val ws = n.split(Regex("[\\s|｜\\-–:،]+")).filter { w -> w.length > 1 && normWord(w) !in generic && w.none { it.isDigit() } }
+        return ws.joinToString(" ").ifBlank { seriesKey(title).joinToString(" ") }
+    }
+
+    /** Ways to search one episode: as the uploader wrote the name, then our spelling, then with "مسلسل" and "حلقة". */
+    private fun episodeQueries(title: String, arabic: Boolean, ep: Int): List<String> {
+        val raw = searchName(title); val key = seriesKey(title).joinToString(" ")
+        return if (arabic) listOf("$raw الحلقة $ep", "مسلسل $key الحلقة $ep", "$key حلقة $ep").distinct()
+        else listOf("$raw episode $ep", "$key ep $ep").distinct()
+    }
 
     /**
      * The series name, as words: the words just before the episode marker ("مسلسل باكستاني غير الحلقة 6 مترجم" → [غير]).
@@ -57,8 +72,7 @@ object Episodes {
         val key = seriesKey(current.title)
         if (key.isEmpty()) return@coroutineScope emptyList()
         val arabic = Regex("[\\u0600-\\u06FF]").containsMatchIn(current.title)
-        val name = key.joinToString(" ")
-        val query = (if (arabic) "مسلسل " else "") + name + if (arabic) " الحلقة" else " episode"
+        val query = (if (arabic) "مسلسل " else "") + searchName(current.title) + if (arabic) " الحلقة" else " episode"
         val found = java.util.concurrent.ConcurrentHashMap<Int, VideoItem>()
         found[n] = current
         // One entry per episode: same uploader first, then YouTube, then Dailymotion.
@@ -108,20 +122,24 @@ object Episodes {
             }
             emit()
         }
-        // Missing episodes: search each one by its number (every source together). Skipped while YouTube is
-        // resting after a block, so the extra searches don't keep it blocked.
-        if (fillGaps && !YouTubeRepo.youTubeResting) {
+        // Missing episodes: search each one by its number, in every source together (YouTube, Dailymotion, OK.ru,
+        // VK, Odysee, archive.org). When one way of writing the name finds nothing, the next is tried. While YouTube
+        // is resting after a block, only the other sources are searched, so the extra searches don't keep it blocked.
+        suspend fun lookFor(ep: Int) {
+            for ((i, q) in episodeQueries(current.title, arabic, ep).withIndex()) {
+                // YouTube understands other spellings by itself, so only the first query goes to it.
+                runCatching { YouTubeRepo.search(q, skipYouTube = i > 0 || YouTubeRepo.youTubeResting) }.getOrNull()?.items?.forEach { consider(it, ep) }
+                if (found.containsKey(ep)) break
+            }
+        }
+        if (fillGaps) {
             val max = found.keys.maxOrNull() ?: n
             val missing = (1..max).filter { !found.containsKey(it) }.take(60)
             val sem = kotlinx.coroutines.sync.Semaphore(4)
             missing.map { ep ->
                 this@coroutineScope.async(kotlinx.coroutines.Dispatchers.IO) {
                     sem.acquire()
-                    try {
-                        val q = if (arabic) "$name الحلقة $ep" else "$name episode $ep"
-                        runCatching { YouTubeRepo.search(q) }.getOrNull()?.items?.forEach { consider(it, ep) }
-                        emit()
-                    } finally { sem.release() }
+                    try { lookFor(ep); emit() } finally { sem.release() }
                 }
             }.forEach { it.await() }
             // Episodes after the last one found (YouTube may stop part-way): keep searching every source,
@@ -129,14 +147,9 @@ object Episodes {
             var next = (found.keys.maxOrNull() ?: n) + 1
             var empty = 0
             val stopAt = next + 30 // at most 30 episodes beyond the last one found, to keep the searches few
-            while (empty < 2 && next <= stopAt && !YouTubeRepo.youTubeResting) {
+            while (empty < 2 && next <= stopAt) {
                 val batch = (next until next + 3).toList()
-                batch.map { ep ->
-                    this@coroutineScope.async(kotlinx.coroutines.Dispatchers.IO) {
-                        val q = if (arabic) "$name الحلقة $ep" else "$name episode $ep"
-                        runCatching { YouTubeRepo.search(q) }.getOrNull()?.items?.forEach { consider(it, ep) }
-                    }
-                }.forEach { it.await() }
+                batch.map { ep -> this@coroutineScope.async(kotlinx.coroutines.Dispatchers.IO) { lookFor(ep) } }.forEach { it.await() }
                 if (batch.none { found.containsKey(it) }) { empty++; next += 3 } else { empty = 0; next = found.keys.max() + 1 }
                 emit()
             }
@@ -149,11 +162,13 @@ object Episodes {
         val key = seriesKey(current.title)
         if (key.isEmpty()) return null
         val arabic = Regex("[\\u0600-\\u06FF]").containsMatchIn(current.title)
-        val name = key.joinToString(" ")
-        val q = if (arabic) "$name الحلقة $ep" else "$name episode $ep"
-        val items = runCatching { YouTubeRepo.search(q) }.getOrNull()?.items ?: return null
-        return items.filter { number(it.title) == ep && similar(key, seriesKey(it.title)) }
-            .minByOrNull { (if (current.uploader.isNotBlank() && it.uploader == current.uploader) 0 else 1) }
+        for ((i, q) in episodeQueries(current.title, arabic, ep).withIndex()) {
+            val items = runCatching { YouTubeRepo.search(q, skipYouTube = i > 0 || YouTubeRepo.youTubeResting) }.getOrNull()?.items ?: continue
+            items.filter { number(it.title) == ep && similar(key, seriesKey(it.title)) }
+                .minByOrNull { (if (current.uploader.isNotBlank() && it.uploader == current.uploader) 0 else 1) }
+                ?.let { return it }
+        }
+        return null
     }
 
     /** A readable series name from an episode title ("مسلسل X الحلقة 5 مترجمة" → "مسلسل X"). */

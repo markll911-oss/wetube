@@ -96,7 +96,7 @@ fun SeriesScreen(seed: VideoItem, actions: VideoActions, onBack: () -> Unit,
                     val last = list.maxOfOrNull { it.first } ?: 0
                     val gaps = (1..last).count { n -> list.none { it.first == n } }
                     Text(t("${list.size} حلقة", "${list.size} episodes") +
-                        (if (searching) t(" · جاري البحث عن الحلقات الناقصة في يوتيوب وDailymotion…", " · finding missing episodes on YouTube and Dailymotion…")
+                        (if (searching) t(" · جاري البحث عن الحلقات الناقصة في يوتيوب وDailymotion وOK.ru وVK وOdysee وarchive.org…", " · finding missing episodes on YouTube, Dailymotion, OK.ru, VK, Odysee and archive.org…")
                          else if (gaps > 0) t(" · ما لقيت $gaps حلقة", " · $gaps not found") else ""),
                         fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
                     if (searching) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp))
