@@ -1,7 +1,7 @@
 {
-  "version": "7.4",
-  "versionCode": 65,
+  "version": "7.6",
+  "versionCode": 67,
   "apk": "https://raw.githubusercontent.com/markll911-oss/wetube/main/releases/WeTube.apk",
-  "notes": "لما تخلص الأغنية تشتغل اللي بعدها تلقائياً مثل يوتيوب، حتى الأغاني المحمّلة، وحتى لو شغّلت نفس الأغنية مرة ثانية. وبعد الأغنية يختار أغنية مشابهة بطولها، مو Shorts ولا بث مباشر.",
-  "notes_en": "When a song ends the next related one plays by itself, like YouTube, also after downloaded songs and when you replay a song. Shorts and live streams are skipped."
+  "notes": "لما تفتح مسلسل، يدور الحلقات الناقصة في كل المواقع (يوتيوب، Dailymotion، OK.ru، VK، Odysee، archive.org) وبأكثر من طريقة لكتابة الاسم، مثل «فرار» و«الفرار». وفيه فلاتر للبحث: الأحدث والأقدم، وتاريخ الرفع، وطول الفيديو.",
+  "notes_en": "Opening a series now looks for missing episodes on every site (YouTube, Dailymotion, OK.ru, VK, Odysee, archive.org) and with other spellings of the name. Search also has filters: newest/oldest, upload date and length."
 }

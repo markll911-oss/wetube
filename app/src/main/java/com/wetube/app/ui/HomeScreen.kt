@@ -53,6 +53,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.input.key.Key
@@ -103,8 +104,35 @@ class HomeState {
     var trending by mutableStateOf<List<VideoItem>?>(null)
     var feed by mutableStateOf<List<VideoItem>?>(null)
     var feedFor by mutableStateOf<List<String>>(emptyList())
-    /** Hide short clips in search results (keep videos of 20 minutes or more). */
-    var fullOnly by mutableStateOf(false)
+    /** Search filters (sort, upload date, length). They stay for the next searches until changed. */
+    var filter by mutableStateOf(com.wetube.app.data.SearchFilter())
+    /** Pages read by themselves because the filters left too few results on screen. */
+    var autoPages by mutableStateOf(0)
+    /** Counts searches, so the extra pages of an older search stop once a new one starts. */
+    var searchGen = 0
+}
+
+/** A chip that opens a menu of choices, like a video site's search filters. */
+@Composable
+private fun <T> FilterMenuChip(label: String, options: List<T>, selected: T, default: T, name: (T) -> String, onPick: (T) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        androidx.compose.material3.FilterChip(
+            selected = selected != default,
+            onClick = { open = true },
+            label = { Text(if (selected == default) label else name(selected), maxLines = 1) },
+            trailingIcon = { Icon(Icons.Default.ArrowDropDown, null, Modifier.size(18.dp)) },
+        )
+        androidx.compose.material3.DropdownMenu(open, onDismissRequest = { open = false }) {
+            options.forEach { o ->
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(name(o), fontWeight = if (o == selected) FontWeight.Bold else FontWeight.Normal) },
+                    leadingIcon = { if (o == selected) Icon(Icons.Default.Check, null, Modifier.size(18.dp)) else Box(Modifier.size(18.dp)) },
+                    onClick = { open = false; if (o != selected) onPick(o) },
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -150,21 +178,32 @@ fun HomeScreen(state: HomeState, actions: VideoActions, onOpen: (VideoItem) -> U
         state.shownQuery = text
         state.loading = true
         state.error = null
+        state.autoPages = 0
+        state.loadingMore = false
+        val gen = ++state.searchGen
+        val filter = state.filter
         scope.launch {
-            runCatching { YouTubeRepo.search(text) }
-                .onSuccess { state.page = it; state.results = com.wetube.app.data.dedupe(it.items) }
+            val res = runCatching { YouTubeRepo.search(text, filter) }
+            if (state.searchGen != gen) return@launch // a newer search (another filter) took over
+            res.onSuccess { state.page = it; state.results = com.wetube.app.data.dedupe(it.items) }
                 .onFailure { state.error = it.message ?: t("تعذّر البحث", "Search failed"); state.results = emptyList() }
             state.loading = false
             grid.scrollToItem(0)
             // Searching for series: read two more pages so every series in the results gets its card.
+            // Same with filters: oldest first and "last 3 months" are sorted and cut here, so they need more videos.
             var pg = state.page
-            if (pg != null && com.wetube.app.data.Episodes.groups(state.results).isNotEmpty()) repeat(2) {
-                val cur = pg ?: return@repeat
-                if (!cur.hasMore || state.shownQuery != text) return@repeat
-                val more = runCatching { YouTubeRepo.searchMore(cur) }.getOrNull() ?: return@repeat
-                if (state.shownQuery != text) return@repeat
-                state.page = more; pg = more
-                state.results = com.wetube.app.data.dedupe(state.results + more.items)
+            if (pg != null && state.searchGen == gen && (!filter.isDefault || com.wetube.app.data.Episodes.groups(state.results).isNotEmpty())) {
+                state.loadingMore = true // so scrolling doesn't read the same page at the same time
+                try {
+                    repeat(2) {
+                        val cur = pg ?: return@repeat
+                        if (!cur.hasMore || state.searchGen != gen) return@repeat
+                        val more = runCatching { YouTubeRepo.searchMore(cur) }.getOrNull() ?: return@repeat
+                        if (state.searchGen != gen) return@repeat
+                        state.page = more; pg = more
+                        state.results = com.wetube.app.data.dedupe(state.results + more.items)
+                    }
+                } finally { if (state.searchGen == gen) state.loadingMore = false }
             }
         }
     }
@@ -174,12 +213,14 @@ fun HomeScreen(state: HomeState, actions: VideoActions, onOpen: (VideoItem) -> U
         if (!p.hasMore) return
         if (state.loadingMore) return
         state.loadingMore = true
+        val gen = state.searchGen
         scope.launch {
             runCatching { YouTubeRepo.searchMore(p) }.onSuccess {
+                if (state.searchGen != gen || state.page !== p) return@onSuccess // a new search started meanwhile
                 state.page = it
                 state.results = com.wetube.app.data.dedupe(state.results + it.items)
             }
-            state.loadingMore = false
+            if (state.searchGen == gen) state.loadingMore = false
         }
     }
 
@@ -327,10 +368,18 @@ fun HomeScreen(state: HomeState, actions: VideoActions, onOpen: (VideoItem) -> U
             }
             else -> {
                 val showingSearch = state.shownQuery.isNotEmpty()
-                val list = if (showingSearch) state.results.let { r ->
-                    // "Full episodes": hide clips under 20 minutes (videos with unknown length stay).
-                    if (state.fullOnly) r.filter { it.durationSec < 0 || it.durationSec >= 20 * 60 } else r
-                }.let { r -> if (isMoviesQuery(state.shownQuery, r)) byLength(r) else r } else (state.trending ?: emptyList())
+                val filter = state.filter
+                val list = if (showingSearch) filter.apply(state.results)
+                    .let { r -> if (filter.sort == com.wetube.app.data.SearchSort.RELEVANCE && isMoviesQuery(state.shownQuery, r)) byLength(r) else r }
+                    else (state.trending ?: emptyList())
+                // The filters left only a few videos: read up to 4 more pages by itself, so the screen fills.
+                LaunchedEffect(showingSearch, list.size, state.loadingMore, state.page) {
+                    val p = state.page
+                    if (showingSearch && !state.loading && !state.loadingMore && list.size < 12 && p != null && p.hasMore && state.autoPages < 4) {
+                        state.autoPages++
+                        loadMore()
+                    }
+                }
                 val phone = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = 340.dp),
@@ -342,13 +391,32 @@ fun HomeScreen(state: HomeState, actions: VideoActions, onOpen: (VideoItem) -> U
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 SectionTitle(t("نتائج: ${state.shownQuery}", "Results: ${state.shownQuery}"), Modifier.weight(1f))
-                                androidx.compose.material3.FilterChip(
-                                    selected = state.fullOnly,
-                                    onClick = { state.fullOnly = !state.fullOnly },
-                                    label = { Text(t("حلقات كاملة", "Full episodes")) },
-                                    leadingIcon = if (state.fullOnly) { { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Default.Check, null, Modifier.size(18.dp)) } } else null,
-                                )
                                 TextButton(onClick = { state.shownQuery = ""; state.query = ""; state.results = emptyList() }) { Text(t("الرئيسية", "Home")) }
+                            }
+                        }
+                        // Search filters: sort (newest, oldest, most viewed), upload date and length.
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            fun pick(f: com.wetube.app.data.SearchFilter) { state.filter = f; search(state.shownQuery) }
+                            androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 8.dp),
+                                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                item {
+                                    FilterMenuChip(t("الترتيب", "Sort"), com.wetube.app.data.SearchSort.entries, filter.sort,
+                                        com.wetube.app.data.SearchSort.RELEVANCE, { t(it.ar, it.en) }) { pick(filter.copy(sort = it)) }
+                                }
+                                item {
+                                    FilterMenuChip(t("تاريخ الرفع", "Upload date"), com.wetube.app.data.SearchDate.entries, filter.date,
+                                        com.wetube.app.data.SearchDate.ANY, { t(it.ar, it.en) }) { pick(filter.copy(date = it)) }
+                                }
+                                item {
+                                    FilterMenuChip(t("المدة", "Length"), com.wetube.app.data.SearchLength.entries, filter.length,
+                                        com.wetube.app.data.SearchLength.ANY, {
+                                            if (it == com.wetube.app.data.SearchLength.LONG) t("حلقات كاملة (أكثر من 20 دقيقة)", "Full episodes (over 20 min)") else t(it.ar, it.en)
+                                        }) { pick(filter.copy(length = it)) }
+                                }
+                                if (!filter.isDefault) item {
+                                    TextButton(onClick = { pick(com.wetube.app.data.SearchFilter()) }) { Text(t("مسح الفلاتر", "Clear filters")) }
+                                }
                             }
                         }
                         val series = com.wetube.app.data.Episodes.groups(list)
@@ -419,7 +487,13 @@ fun HomeScreen(state: HomeState, actions: VideoActions, onOpen: (VideoItem) -> U
                     if (!showingSearch && state.trending == null) items(8) { VideoCardSkeleton() }
                     items(list, key = { it.url }) { v -> FeedCard(v, { onOpen(v) }, actions, edgeToEdge = phone) }
                     if (showingSearch && state.loadingMore) items(4) { VideoCardSkeleton() }
-                    if (showingSearch && list.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { EmptyHint(t("ما لقيت شي بهذا الاسم. جرّب كلمة ثانية.", "Nothing by that name. Try another word."), icon = androidx.compose.material.icons.Icons.Default.SearchOff) }
+                    if (showingSearch && list.isEmpty() && !state.loadingMore) item(span = { GridItemSpan(maxLineSpan) }) {
+                        if (filter.isDefault) EmptyHint(t("ما لقيت شي بهذا الاسم. جرّب كلمة ثانية.", "Nothing by that name. Try another word."), icon = androidx.compose.material.icons.Icons.Default.SearchOff)
+                        else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            EmptyHint(t("ما في فيديوهات بهذه الفلاتر. جرّب فترة أطول.", "No videos with these filters. Try a longer time."), icon = androidx.compose.material.icons.Icons.Default.SearchOff)
+                            TextButton(onClick = { state.filter = com.wetube.app.data.SearchFilter(); search(state.shownQuery) }) { Text(t("مسح الفلاتر", "Clear filters")) }
+                        }
+                    }
                 }
             }
         }

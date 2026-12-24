@@ -15,5 +15,6 @@ for a in org/jsoup/jsoup/1.24.1/jsoup-1.24.1 \
   test -s "$DIR/jars/$(basename $a).jar"
 done
 CP="$LIBS/newpipe-extractor.jar:$LIBS/newpipe-timeago-parser.jar:$LIBS/nanojson.jar:$DIR/jars/*"
-javac -encoding UTF-8 -d "$DIR/classes" -cp "$CP" "$(dirname "$0")/YoutubeCheck.java"
+javac -encoding UTF-8 -d "$DIR/classes" -cp "$CP" "$(dirname "$0")/YoutubeCheck.java" \
+  "$(dirname "$0")/../../app/src/main/java/com/wetube/app/data/FilteredSearch.java"
 java -cp "$DIR/classes:$CP" YoutubeCheck
