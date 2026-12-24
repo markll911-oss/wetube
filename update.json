@@ -1,7 +1,7 @@
 {
-  "version": "7.6",
-  "versionCode": 67,
+  "version": "7.7",
+  "versionCode": 68,
   "apk": "https://raw.githubusercontent.com/markll911-oss/wetube/main/releases/WeTube.apk",
-  "notes": "لما تفتح مسلسل، يدور الحلقات الناقصة في كل المواقع (يوتيوب، Dailymotion، OK.ru، VK، Odysee، archive.org) وبأكثر من طريقة لكتابة الاسم، مثل «فرار» و«الفرار». وفيه فلاتر للبحث: الأحدث والأقدم، وتاريخ الرفع، وطول الفيديو.",
-  "notes_en": "Opening a series now looks for missing episodes on every site (YouTube, Dailymotion, OK.ru, VK, Odysee, archive.org) and with other spellings of the name. Search also has filters: newest/oldest, upload date and length."
+  "notes": "لما تحذف فيديو من البرنامج ينحذف من الجهاز فعلاً، ومعه نسخته في المعرض. ولما تحمّل مسلسل كامل تنحفظ حلقاته في مجلد باسم المسلسل. والفيديوهات المحمّلة من ديلي موشن ما تعلّق في النص بعد.",
+  "notes_en": "Deleting a video in the app now really deletes it from the device, with its Gallery copy. Whole-series downloads go into a folder named after the series. Downloaded Dailymotion videos no longer freeze halfway."
 }

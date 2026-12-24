@@ -39,6 +39,8 @@ data class DownloadJob(
     val error: String? = null,
     /** Playlist the finished file is added to (chosen in the Download dialog). */
     val playlistId: String? = null,
+    /** Sub-folder to save into (a series' name), so a whole series sits in its own folder. */
+    val folder: String? = null,
 )
 
 /** A simple sequential download queue; the work runs inside [DownloadService]. */
@@ -52,8 +54,11 @@ object DownloadQueue {
     /** Last playlist picked in the Download dialog, offered again next time. */
     @Volatile var lastPlaylistId: String? = null
 
-    fun enqueue(context: Context, item: VideoItem, kind: DownloadKind, height: Int = 0, playlistId: String? = null) {
-        val job = DownloadJob(UUID.randomUUID().toString(), item, kind, height, playlistId = playlistId)
+    fun enqueue(context: Context, item: VideoItem, kind: DownloadKind, height: Int = 0, playlistId: String? = null, folder: String? = null) {
+        // Episodes of a series (a playlist made by "Download whole series") go into a folder named after it.
+        val sub = folder ?: playlistId?.let { pid -> LibraryStore.playlists.value.firstOrNull { it.id == pid && it.keep }?.name }
+        val job = DownloadJob(UUID.randomUUID().toString(), item, kind, height, playlistId = playlistId,
+            folder = sub?.let { safeName(it) })
         synchronized(this) { _jobs.value = _jobs.value + job; save() }
         runCatching { ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java)) }
     }
@@ -163,7 +168,7 @@ object DownloadQueue {
             .forEach { j ->
                 arr.put(org.json.JSONObject().put("id", j.id).put("item", j.item.toJson()).put("kind", j.kind.name)
                     .put("height", j.height).put("state", j.state.name).put("progress", j.progress.toDouble())
-                    .put("error", j.error ?: "").put("playlist", j.playlistId ?: ""))
+                    .put("error", j.error ?: "").put("playlist", j.playlistId ?: "").put("folder", j.folder ?: ""))
             }
         runCatching { f.writeText(arr.toString()) }
     }
@@ -191,6 +196,7 @@ object DownloadQueue {
                     },
                     error = o.optString("error").ifBlank { null },
                     playlistId = o.optString("playlist").ifBlank { null },
+                    folder = o.optString("folder").ifBlank { null },
                 )
             }
         }.getOrDefault(emptyList())
@@ -301,13 +307,14 @@ object DownloadQueue {
 
             progress(0.98f, t("حفظ الملف", "Saving file"))
             val (file, mime) = result
-            val uri = publish(context, file, mime)
+            val uri = publish(context, file, mime, job.folder)
             LibraryStore.addDownload(
                 DownloadedFile(
                     id = id, title = title, uploader = info.uploaderName ?: "",
                     thumbnail = YouTubeRepo.bestThumb(info.thumbnails), sourceUrl = job.item.url,
                     uri = uri.toString(), displayName = file.name, kind = job.kind,
                     sizeBytes = file.length(), createdAt = System.currentTimeMillis(), durationSec = info.duration,
+                    folder = job.folder,
                 )
             )
             addToChosenPlaylist(id); update(id) { it.copy(state = JobState.DONE, progress = 1f, stage = t("تم الحفظ في ", "Saved to ") + com.wetube.app.data.Settings.describe(com.wetube.app.data.Settings.saveTree.value)) }
@@ -404,12 +411,13 @@ object DownloadQueue {
             mp3 to "audio/mpeg"
         }
         progress(0.98f, t("حفظ الملف", "Saving file"))
-        val uri = publish(context, out, mime)
+        val uri = publish(context, out, mime, job.folder)
         LibraryStore.addDownload(
             DownloadedFile(
                 id = id, title = title, uploader = meta.uploader, thumbnail = meta.thumbnail ?: job.item.thumbnail,
                 sourceUrl = job.item.url, uri = uri.toString(), displayName = out.name, kind = job.kind,
                 sizeBytes = out.length(), createdAt = System.currentTimeMillis(), durationSec = meta.durationSec,
+                folder = job.folder,
             )
         )
         addToChosenPlaylist(id); update(id) { it.copy(state = JobState.DONE, progress = 1f, stage = t("تم الحفظ في ", "Saved to ") + com.wetube.app.data.Settings.describe(com.wetube.app.data.Settings.saveTree.value)) }
@@ -448,15 +456,23 @@ object DownloadQueue {
                     currentCall = call
                     call.execute().use { r ->
                         if (!r.isSuccessful) throw HttpCodeException(r.code)
+                        val expected = r.body.contentLength()
+                        var got = 0L
                         FileOutputStream(tmp).use { out ->
                             r.body.byteStream().use { input ->
                                 while (true) {
                                     if (isCancelled(id)) throw InterruptedException()
                                     val n = input.read(buffer); if (n < 0) break
                                     out.write(buffer, 0, n)
+                                    got += n
                                 }
                             }
                         }
+                        // Dailymotion's servers sometimes send a piece cut short or not a video piece at all.
+                        // Joined into the film, such a piece makes the player hang at that spot, so get it again.
+                        if (expected > 0 && got != expected) throw IOException("piece cut short ($got of $expected)")
+                        if (got == 0L) throw IOException("empty piece")
+                        if (!fmp4 && dest.name != "init" && tmp.inputStream().use { it.read() } != 0x47) throw IOException("not a video piece")
                     }
                     tmp.renameTo(dest); return
                 } catch (e: IOException) {
@@ -514,12 +530,13 @@ object DownloadQueue {
         }
         joined.delete(); partsDir.deleteRecursively()
         progress(0.98f, t("حفظ الملف", "Saving file"))
-        val uri = publish(context, file, mime)
+        val uri = publish(context, file, mime, job.folder)
         LibraryStore.addDownload(
             DownloadedFile(
                 id = id, title = title, uploader = meta.uploader, thumbnail = meta.thumbnail ?: job.item.thumbnail,
                 sourceUrl = job.item.url, uri = uri.toString(), displayName = file.name, kind = job.kind,
                 sizeBytes = file.length(), createdAt = System.currentTimeMillis(), durationSec = meta.durationSec,
+                folder = job.folder,
             )
         )
         addToChosenPlaylist(id); update(id) { it.copy(state = JobState.DONE, progress = 1f, stage = t("تم الحفظ في ", "Saved to ") + com.wetube.app.data.Settings.describe(com.wetube.app.data.Settings.saveTree.value)) }
@@ -649,21 +666,21 @@ object DownloadQueue {
         title.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), " ").replace(Regex("\\s+"), " ").trim().take(120).ifBlank { "video" }
 
     /** Saves into the shared Download/WeTube folder (visible in the Chromebook Files app). */
-    private fun publish(context: Context, file: File, mime: String): Uri {
+    private fun publish(context: Context, file: File, mime: String, folder: String?): Uri {
         val tree = com.wetube.app.data.Settings.saveTree.value
         if (tree != null) {
             // A folder the user picked in Settings (SD card, USB drive, any folder).
-            return saveInTree(context, tree, file.name, mime) { o -> file.inputStream().use { it.copyTo(o, 256 * 1024) } }
+            return saveInTree(context, tree, file.name, mime, folder) { o -> file.inputStream().use { it.copyTo(o, 256 * 1024) } }
         }
         // Default: inside the app (not shown in the Gallery).
-        return saveInApp(context, file.name) { o -> file.inputStream().use { it.copyTo(o, 256 * 1024) } }
+        return saveInApp(context, file.name, folder) { o -> file.inputStream().use { it.copyTo(o, 256 * 1024) } }
     }
 
     private fun appDir(context: Context): File =
         File(context.getExternalFilesDir(null) ?: context.filesDir, "WeTube").apply { mkdirs() }
 
-    private fun saveInApp(context: Context, name: String, write: (java.io.OutputStream) -> Unit): Uri {
-        val dir = appDir(context)
+    private fun saveInApp(context: Context, name: String, folder: String?, write: (java.io.OutputStream) -> Unit): Uri {
+        val dir = if (folder == null) appDir(context) else File(appDir(context), folder).apply { mkdirs() }
         var target = File(dir, name)
         var i = 1
         val base = target.nameWithoutExtension; val ext = target.extension
@@ -672,11 +689,12 @@ object DownloadQueue {
         return Uri.fromFile(target)
     }
 
-    private fun saveInTree(context: Context, tree: Uri, name: String, mime: String, write: (java.io.OutputStream) -> Unit): Uri {
+    private fun saveInTree(context: Context, tree: Uri, name: String, mime: String, folder: String?, write: (java.io.OutputStream) -> Unit): Uri {
         val resolver = context.contentResolver
-        val parent = android.provider.DocumentsContract.buildDocumentUriUsingTree(
+        val root = android.provider.DocumentsContract.buildDocumentUriUsingTree(
             tree, android.provider.DocumentsContract.getTreeDocumentId(tree)
         )
+        val parent = if (folder == null) root else subFolder(context, tree, folder)
         val uri = android.provider.DocumentsContract.createDocument(resolver, parent, mime, name)
             ?: throw IOException(t("تعذّر إنشاء الملف في المجلد المختار", "Could not create the file in the chosen folder"))
         try {
@@ -687,6 +705,28 @@ object DownloadQueue {
             throw e
         }
         return uri
+    }
+
+    /** The folder [name] right inside the chosen folder [tree], made when it is not there yet. */
+    private fun subFolder(context: Context, tree: Uri, name: String): Uri {
+        val rootId = android.provider.DocumentsContract.getTreeDocumentId(tree)
+        val children = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(tree, rootId)
+        runCatching {
+            context.contentResolver.query(children, arrayOf(
+                android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE,
+            ), null, null, null)?.use { c ->
+                while (c.moveToNext()) {
+                    if (c.getString(1) == name && c.getString(2) == android.provider.DocumentsContract.Document.MIME_TYPE_DIR)
+                        return android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, c.getString(0))
+                }
+            }
+        }
+        val root = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, rootId)
+        return android.provider.DocumentsContract.createDocument(context.contentResolver, root,
+            android.provider.DocumentsContract.Document.MIME_TYPE_DIR, name)
+            ?: throw IOException(t("تعذّر إنشاء مجلد «$name»", "Could not create the folder \"$name\""))
     }
 
     private fun mimeOf(d: DownloadedFile) = when (d.kind) {
@@ -715,11 +755,11 @@ object DownloadQueue {
                 val write: (java.io.OutputStream) -> Unit = { o ->
                     context.contentResolver.openInputStream(old)!!.use { it.copyTo(o, 256 * 1024) }
                 }
-                val newUri = if (tree != null) saveInTree(context, tree, d.displayName, mimeOf(d), write)
-                    else saveInApp(context, d.displayName, write)
+                val newUri = if (tree != null) saveInTree(context, tree, d.displayName, mimeOf(d), d.folder, write)
+                    else saveInApp(context, d.displayName, d.folder, write)
                 LibraryStore.addDownload(d.copy(uri = newUri.toString()))
                 LibraryStore.relinkLocal(d.uri, newUri.toString())
-                deleteUri(context, old)
+                if (deleteUri(context, old)) cleanUpFolder(context, old, d.folder)
             }
             if (result.isSuccess) moved++ else failed++
         }
@@ -741,16 +781,77 @@ object DownloadQueue {
         }.getOrNull()
     }
 
-    private fun deleteUri(context: Context, uri: Uri) {
+    /**
+     * Deletes the file at [uri] from the disk. True only when it is really gone: before, a refused delete (for
+     * example when ChromeOS had dropped the folder's permission) was ignored, so the file vanished from the app
+     * but stayed on the laptop.
+     */
+    private fun deleteUri(context: Context, uri: Uri): Boolean {
+        if (uri.scheme == "file") {
+            val f = File(uri.path ?: return true)
+            f.delete()
+            return !f.exists()
+        }
+        val resolver = context.contentResolver
+        // The file's own address first, then the same file through every folder the app may still write to.
+        val tries = LinkedHashSet<Uri>().apply { add(uri); addAll(com.wetube.app.data.FolderAccess.addressesOf(context, uri)) }
+        for (u in tries) {
+            val ok = runCatching {
+                if (android.provider.DocumentsContract.isDocumentUri(context, u)) android.provider.DocumentsContract.deleteDocument(resolver, u)
+                else resolver.delete(u, null, null) > 0
+            }.getOrDefault(false)
+            if (ok || !exists(context, u)) return true
+        }
+        return false
+    }
+
+    /** False only when Android says the file is not there (a refused look counts as "still there"). */
+    private fun exists(context: Context, uri: Uri): Boolean = try {
+        context.contentResolver.query(uri, arrayOf(android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null)
+            ?.use { it.moveToFirst() } ?: true
+    } catch (e: java.io.FileNotFoundException) { false
+    } catch (e: Exception) {
+        val m = (e.message ?: "") + " " + (e.cause?.message ?: "")
+        !(e.cause is java.io.FileNotFoundException || m.contains("not found", true) || m.contains("No such file", true) || m.contains("Missing file", true))
+    }
+
+    /** After deleting or moving a file that sat in a series folder, deletes that folder when nothing is left in it. */
+    private fun cleanUpFolder(context: Context, file: Uri, folder: String?) {
+        if (folder == null) return
         runCatching {
-            when {
-                uri.scheme == "file" -> File(uri.path!!).delete()
-                android.provider.DocumentsContract.isDocumentUri(context, uri) ->
-                    android.provider.DocumentsContract.deleteDocument(context.contentResolver, uri)
-                else -> context.contentResolver.delete(uri, null, null)
+            if (file.scheme == "file") {
+                val dir = File(file.path!!).parentFile ?: return
+                if (dir.name == folder && dir.parentFile == appDir(context) && dir.list()?.isEmpty() == true) dir.delete()
+                return
             }
+            val dir = parentDirOf(context, file) ?: return
+            val name = context.contentResolver.query(dir, arrayOf(android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)
+                ?.use { if (it.moveToFirst()) it.getString(0) else null }
+            if (name == folder) removeEmptyTreeDir(context, dir)
         }
     }
+
+    /** A series folder inside the chosen folder that held [file] (null when the file sat straight in it). */
+    private fun parentDirOf(context: Context, file: Uri): Uri? = runCatching {
+        if (!android.provider.DocumentsContract.isTreeUri(file)) return null
+        val treeId = android.provider.DocumentsContract.getTreeDocumentId(file)
+        val docId = android.provider.DocumentsContract.getDocumentId(file)
+        val parentId = docId.substringBeforeLast('/', "")
+        if (parentId.isEmpty() || parentId == treeId || parentId.length <= treeId.length) null
+        else android.provider.DocumentsContract.buildDocumentUriUsingTree(file, parentId)
+    }.getOrNull()
+
+    /** Deletes a series folder in the chosen folder once its last episode is gone. */
+    private fun removeEmptyTreeDir(context: Context, dir: Uri) {
+        runCatching {
+            val children = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(dir, android.provider.DocumentsContract.getDocumentId(dir))
+            val empty = context.contentResolver.query(children, arrayOf(android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null)
+                ?.use { it.count == 0 } ?: false
+            if (empty) android.provider.DocumentsContract.deleteDocument(context.contentResolver, dir)
+        }
+    }
+
+
 
     /** Copies a saved file into the phone's Gallery (videos) or music library (audio). Blocking. */
     fun saveToGallery(context: Context, item: VideoItem) {
@@ -764,7 +865,7 @@ object DownloadQueue {
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, name)
                 put(MediaStore.MediaColumns.MIME_TYPE, mime)
-                put(MediaStore.MediaColumns.RELATIVE_PATH, "$dir/WeTube")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "$dir/WeTube" + (d?.folder?.let { "/$it" } ?: ""))
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
             val collection = if (isAudio) MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
@@ -776,20 +877,37 @@ object DownloadQueue {
             } catch (e: Exception) { resolver.delete(uri, null, null); throw e }
             values.clear(); values.put(MediaStore.MediaColumns.IS_PENDING, 0)
             resolver.update(uri, values, null, null)
+            d?.let { LibraryStore.setGalleryCopy(it.id, uri.toString()) }
         } else {
-            val folder = File(Environment.getExternalStoragePublicDirectory(dir), "WeTube").apply { mkdirs() }
+            val folder = File(File(Environment.getExternalStoragePublicDirectory(dir), "WeTube"), d?.folder ?: "").apply { mkdirs() }
             var target = File(folder, name); var i = 1
             while (target.exists()) target = File(folder, "${File(name).nameWithoutExtension} ($i).${File(name).extension}").also { i++ }
             FileOutputStream(target).use { o -> context.contentResolver.openInputStream(src)!!.use { it.copyTo(o, 256 * 1024) } }
             android.media.MediaScannerConnection.scanFile(context, arrayOf(target.absolutePath), arrayOf(mime), null)
+            d?.let { LibraryStore.setGalleryCopy(it.id, Uri.fromFile(target).toString()) }
         }
     }
 
-    fun deleteFile(context: Context, d: DownloadedFile) {
-        deleteUri(context, com.wetube.app.data.FolderAccess.resolve(context, d.uri) ?: Uri.parse(d.uri))
+    /** Deletes a saved file from the disk (and its Gallery copy). Returns false, and keeps it listed, when it can't. */
+    fun deleteFile(context: Context, d: DownloadedFile): Boolean {
+        val uri = com.wetube.app.data.FolderAccess.resolve(context, d.uri) ?: Uri.parse(d.uri)
+        if (!deleteUri(context, uri)) {
+            // Keep it in the app so it can be deleted once the folder can be reached again; ask for the folder.
+            com.wetube.app.data.FolderAccess.request()
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                android.widget.Toast.makeText(context.applicationContext,
+                    t("ما قدرت أحذف «${d.displayName}» من الجهاز. اختر مجلد التحميلات مرة ثانية وجرّب.",
+                        "Couldn't delete \"${d.displayName}\" from the device. Choose the downloads folder again and retry."),
+                    android.widget.Toast.LENGTH_LONG).show()
+            }
+            return false
+        }
+        cleanUpFolder(context, uri, d.folder)
+        d.galleryUri?.let { g -> runCatching { deleteUri(context, Uri.parse(g)) } }
         LibraryStore.removeDownload(d.id)
         // Playlists keep the episode, pointing back to its online copy.
         LibraryStore.unlinkLocal(d.uri, d.toVideoItem().copy(localUri = null, localIsAudio = false))
+        return true
     }
 
     /** Files watched to the end (except the one playing now). */
@@ -803,7 +921,6 @@ object DownloadQueue {
     fun cleanWatched(context: Context): Int {
         if (!com.wetube.app.data.Settings.autoDeleteWatched.value) return 0
         val w = watchedFiles()
-        w.forEach { runCatching { deleteFile(context, it) } }
-        return w.size
+        return w.count { runCatching { deleteFile(context, it) }.getOrDefault(false) }
     }
 }
