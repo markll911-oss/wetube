@@ -62,6 +62,25 @@ public class YoutubeCheck {
         if (url == null) throw new IllegalStateException("search returned no videos");
         System.out.println("search ok: " + search.getRelatedItems().size() + " items, opening " + url);
 
+        // Search filters (app/src/.../data/FilteredSearch.java): newest first, uploaded in the last month.
+        var newsQuery = yt.getSearchQHFactory().fromQuery("news", List.of("videos"), "");
+        SearchInfo recent = com.wetube.app.data.FilteredSearch.search(yt, newsQuery,
+                com.wetube.app.data.FilteredSearch.params(com.wetube.app.data.FilteredSearch.SORT_DATE,
+                        com.wetube.app.data.FilteredSearch.DATE_MONTH, 0));
+        long monthAgo = System.currentTimeMillis() - 40L * 24 * 3600 * 1000, dated = 0, old = 0;
+        for (InfoItem it : recent.getRelatedItems()) {
+            if (!(it instanceof StreamInfoItem)) continue;
+            var d = ((StreamInfoItem) it).getUploadDate();
+            if (d == null) continue;
+            dated++;
+            if (d.offsetDateTime().toInstant().toEpochMilli() < monthAgo) old++;
+        }
+        System.out.println("filtered search: " + recent.getRelatedItems().size() + " items, " + dated + " dated, "
+                + old + " older than a month, next page " + (recent.getNextPage() != null));
+        if (dated == 0 || old > dated / 5) throw new IllegalStateException("search filters (newest, last month) don't work");
+        if (recent.getNextPage() != null && SearchInfo.getMoreItems(yt, newsQuery, recent.getNextPage()).getItems().isEmpty())
+            throw new IllegalStateException("filtered search has no second page");
+
         StreamInfo info;
         try {
             info = StreamInfo.getInfo(yt, url);
