@@ -163,6 +163,14 @@ object LibraryStore {
         write(downloadsFile, list.map { it.toJson() })
     }
 
+    /** Remembers the Gallery copy of a saved file, so deleting the file deletes that copy too. */
+    @Synchronized
+    fun setGalleryCopy(id: String, uri: String) {
+        val list = _downloads.value.map { if (it.id == id) it.copy(galleryUri = uri) else it }
+        _downloads.value = list
+        write(downloadsFile, list.map { it.toJson() })
+    }
+
     @Synchronized
     fun removeDownload(id: String) {
         val list = _downloads.value.filterNot { it.id == id }

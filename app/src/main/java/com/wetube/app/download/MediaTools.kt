@@ -63,6 +63,7 @@ object MediaTools {
         }
         if (failure != null || !out.exists() || out.length() == 0L) {
             // Media3 could not do it: use the old way rather than lose the download.
+            android.util.Log.w("WeTube", "Media3 transmux failed, using MediaMuxer", failure)
             out.delete()
             remux(input, out)
         }

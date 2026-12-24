@@ -74,6 +74,22 @@ object FolderAccess {
     }
 
     /**
+     * Every address the app could use to reach the file [uri] through a folder permission it still holds
+     * (used to delete a file whose own address was refused).
+     */
+    fun addressesOf(context: Context, uri: Uri): List<Uri> {
+        if (!isTreeDoc(uri)) return emptyList()
+        val docId = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull() ?: return emptyList()
+        forgetGrants()
+        return context.contentResolver.persistedUriPermissions
+            .filter { it.isWritePermission && isTreeDoc(it.uri) && it.uri.authority == uri.authority }
+            .mapNotNull { g ->
+                val treeId = runCatching { DocumentsContract.getTreeDocumentId(g.uri) }.getOrNull() ?: return@mapNotNull null
+                if (inside(treeId, docId)) DocumentsContract.buildDocumentUriUsingTree(g.uri, docId) else null
+            }
+    }
+
+    /**
      * Run when the app opens: points saved files at an address the app can read, and asks for the folder
      * again when some files (or the chosen save folder) can no longer be reached. Returns how many are lost.
      */
