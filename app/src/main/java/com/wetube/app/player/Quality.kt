@@ -9,12 +9,15 @@ import com.wetube.app.data.t
 object Quality {
     data class Option(val height: Int, val groupIndex: Int, val trackIndex: Int)
 
+    /** The number a quality is known by: the short side, so an upright 480x854 video is "480p", not "854p". */
+    private fun lines(width: Int, height: Int) = if (width in 1 until height) width else height
+
     fun options(p: Player): List<Option> {
         val out = mutableListOf<Option>()
         p.currentTracks.groups.forEachIndexed { gi, g ->
             if (g.type != C.TRACK_TYPE_VIDEO) return@forEachIndexed
             for (ti in 0 until g.length) {
-                val h = g.getTrackFormat(ti).height
+                val h = g.getTrackFormat(ti).let { lines(it.width, it.height) }
                 if (h > 0 && g.isTrackSupported(ti)) out.add(Option(h, gi, ti))
             }
         }
@@ -25,10 +28,10 @@ object Quality {
     fun current(p: Player): Int? {
         val overrides = p.trackSelectionParameters.overrides.values.filter { it.type == C.TRACK_TYPE_VIDEO }
         val o = overrides.firstOrNull() ?: return null
-        return o.trackIndices.firstOrNull()?.let { o.mediaTrackGroup.getFormat(it).height }
+        return o.trackIndices.firstOrNull()?.let { o.mediaTrackGroup.getFormat(it).let { f -> lines(f.width, f.height) } }
     }
 
-    fun playingHeight(p: Player): Int = p.videoSize.height
+    fun playingHeight(p: Player): Int = p.videoSize.let { lines(it.width, it.height) }
 
     fun select(p: Player, option: Option?) {
         val b = p.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_VIDEO)

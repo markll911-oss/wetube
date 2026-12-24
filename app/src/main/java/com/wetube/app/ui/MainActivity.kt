@@ -100,6 +100,8 @@ class MainActivity : ComponentActivity() {
     /** Goes back from [s] only if it is still the screen on top (a screen can ask twice while it animates out). */
     private fun popIf(s: Screen) { if (stack.size > 1 && stack.last() == s) stack.removeAt(stack.lastIndex) }
     private var fullscreen by mutableStateOf(false)
+    /** The video playing is upright, so on a phone it goes full screen upright too. */
+    private var verticalVideo by mutableStateOf(false)
     private var inPip by mutableStateOf(false)
 
     /** Small floating video window on top of other apps. */
@@ -216,10 +218,11 @@ class MainActivity : ComponentActivity() {
 
     private fun applyFullscreen(on: Boolean) {
         fullscreen = on
-        // On phones, turn the picture sideways for a real full-screen view.
+        // On phones, turn the screen to the shape of the video for a real full-screen view.
         if (isPhone) {
             val landscapeNow = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
             requestedOrientation = when {
+                on && verticalVideo -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
                 on -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                 landscapeNow && stack.lastOrNull() == Screen.Watch -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
                 else -> android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -288,6 +291,22 @@ class MainActivity : ComponentActivity() {
         BackHandler(enabled = fullscreen || stack.size > 1) {
             if (fullscreen) applyFullscreen(false) else stack.removeAt(stack.lastIndex)
         }
+        // Follow the shape of the video. While the next one loads its size is unknown: keep the last shape.
+        val player by PlayerConnection.controller.collectAsState()
+        androidx.compose.runtime.DisposableEffect(player) {
+            fun shape(s: androidx.media3.common.VideoSize) {
+                val vertical = com.wetube.app.player.VideoShape.isVertical(com.wetube.app.player.VideoShape.ratio(s) ?: return)
+                if (vertical == verticalVideo) return
+                verticalVideo = vertical
+                // The next video in the queue has another shape: turn the screen for it.
+                if (fullscreen) applyFullscreen(true)
+            }
+            val listener = object : androidx.media3.common.Player.Listener {
+                override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) = shape(videoSize)
+            }
+            player?.let { shape(it.videoSize); it.addListener(listener) }
+            onDispose { player?.removeListener(listener) }
+        }
         // Leaving the player always leaves full screen too.
         androidx.compose.runtime.LaunchedEffect(stack.lastOrNull()) {
             if (stack.lastOrNull() != Screen.Watch) {
@@ -318,7 +337,8 @@ class MainActivity : ComponentActivity() {
             // A phone turned sideways while watching also goes full screen.
             val landscapePhone = isPhone && LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
             if ((fullscreen || landscapePhone) && screen == Screen.Watch) {
-                WatchScreen(actions, ::openVideo, true) { applyFullscreen(false) }
+                // Phone turned sideways with an upright video: the button turns it upright and fills the screen.
+                WatchScreen(actions, ::openVideo, true) { applyFullscreen(!fullscreen && verticalVideo) }
                 return@BoxWithConstraints
             }
             Row(Modifier.fillMaxSize()) {
