@@ -156,25 +156,30 @@ object PlayerConnection {
     private fun refresh(p: Player) {
         autoNext(p)
         val item = p.currentMediaItem
+        val fileGone = item?.mediaId?.startsWith(MediaIds.LOCAL) == true && com.wetube.app.data.FolderAccess.isMissingFile(p.playerError)
+        // PlaybackService is already swapping the deleted file for its online video: show loading, not an error.
+        val swapping = fileGone && !item?.toVideoItem()?.url.isNullOrBlank()
         _state.value = PlayerUiState(
             current = item?.toVideoItem(),
             mediaId = item?.mediaId,
             isPlaying = p.isPlaying,
             playWhenReady = p.playWhenReady,
-            buffering = p.playbackState == Player.STATE_BUFFERING,
+            buffering = p.playbackState == Player.STATE_BUFFERING || swapping,
             hasItems = p.mediaItemCount > 0,
             audioOnly = item?.mediaId?.let {
                 MediaIds.isAudioOnly(it) || (it.startsWith(MediaIds.LOCAL) && item.toVideoItem()?.localIsAudio == true)
             } ?: false,
             folderError = com.wetube.app.data.FolderAccess.isPermissionError(p.playerError),
-            error = p.playerError?.let { e ->
+            error = p.playerError?.takeUnless { swapping }?.let { e ->
                 val msg = e.cause?.message ?: e.message ?: ""
                 if (com.wetube.app.data.FolderAccess.isPermissionError(e)) {
                     // Android no longer lets the app read the downloads folder: ask for it again (once per error).
                     if (askedFor !== e) { askedFor = e; com.wetube.app.data.FolderAccess.request() }
                     t("البرنامج ما يقدر يوصل لمجلد التحميلات. اختر المجلد من جديد عشان تشتغل الحلقة.",
                         "The app can no longer open the downloads folder. Choose the folder again to play this video.")
-                } else if (e.cause is java.net.UnknownHostException || msg.contains("host", true) || msg.contains("network", true))
+                } else if (fileGone)
+                    t("الملف محذوف من الجهاز، وما له رابط عشان يشتغل من الإنترنت.", "The file was deleted from the device, and it has no link to play from the internet.")
+                else if (e.cause is java.net.UnknownHostException || msg.contains("host", true) || msg.contains("network", true))
                     t("ما فيه إنترنت. هذي الحلقة مش محملة بعد، حمّلها أو اتصل بالإنترنت.", "No internet. This video isn't downloaded yet; download it or connect.")
                 else msg.ifBlank { t("خطأ في التشغيل", "Playback error") }
             },

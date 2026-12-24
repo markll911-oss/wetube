@@ -24,6 +24,7 @@ import androidx.media3.exoplayer.dash.DashMediaSource
 import androidx.media3.exoplayer.dash.manifest.DashManifestParser
 import java.io.ByteArrayInputStream
 import androidx.media3.exoplayer.upstream.Allocator
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import com.wetube.app.data.Streams
 import com.wetube.app.data.YouTubeRepo
@@ -41,6 +42,12 @@ class WetubeMediaSourceFactory(context: Context) : MediaSource.Factory {
     val dataSourceFactory: DataSource.Factory =
         DefaultDataSource.Factory(context, OkHttpDataSource.Factory(Http.media))
     private val defaultFactory = DefaultMediaSourceFactory(dataSourceFactory)
+        // A deleted file does not come back: report it at once instead of trying again for several seconds.
+        .setLoadErrorHandlingPolicy(object : DefaultLoadErrorHandlingPolicy() {
+            override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long =
+                if (loadErrorInfo.exception.cause is java.io.FileNotFoundException) C.TIME_UNSET
+                else super.getRetryDelayMsFor(loadErrorInfo)
+        })
 
     override fun setDrmSessionManagerProvider(p: DrmSessionManagerProvider): MediaSource.Factory {
         defaultFactory.setDrmSessionManagerProvider(p); return this

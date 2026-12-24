@@ -176,6 +176,23 @@ object FolderAccess {
         forgetGrants()
     }
 
+    /**
+     * True when [e] says the saved file is not there any more (deleted outside the app, or its drive is out).
+     * For a file in a chosen folder Android reports this as an IllegalArgumentException that only names the
+     * FileNotFoundException in its text, so the text is checked too. A lost permission is not a missing file.
+     */
+    fun isMissingFile(e: androidx.media3.common.PlaybackException?): Boolean {
+        if (e == null || isPermissionError(e)) return false
+        if (e.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND) return true
+        var c: Throwable? = e
+        var n = 0
+        while (c != null && n++ < 10) {
+            if (c is java.io.FileNotFoundException || c.message?.contains("FileNotFoundException") == true) return true
+            c = c.cause
+        }
+        return false
+    }
+
     /** True when [e] (or what caused it) is Android refusing to read a file the app has no permission for. */
     fun isPermissionError(e: Throwable?): Boolean {
         var c = e

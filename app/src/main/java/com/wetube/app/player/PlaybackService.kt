@@ -15,6 +15,7 @@ import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.wetube.app.data.YouTubeRepo
+import com.wetube.app.data.t
 import com.wetube.app.ui.MainActivity
 
 /**
@@ -25,6 +26,8 @@ import com.wetube.app.ui.MainActivity
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private var retriedIndex = -1
+    /** Where to go on when a deleted file is swapped for its online video (it was saved under the file's address). */
+    private var swapPosition = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -51,6 +54,17 @@ class PlaybackService : MediaSessionService() {
                 // Stream links expire after some hours: fetch fresh links once and retry.
                 val idx = player.currentMediaItemIndex
                 val item = player.currentMediaItem ?: return
+                if (item.mediaId.startsWith(MediaIds.LOCAL) && com.wetube.app.data.FolderAccess.isMissingFile(error)) {
+                    // The saved file was deleted from the device: play the same video from the internet.
+                    val v = item.toVideoItem()?.takeIf { it.url.isNotBlank() } ?: return
+                    swapPosition = player.currentPosition
+                    player.replaceMediaItem(idx, v.copy(localUri = null, localIsAudio = false).toMediaItem(v.localIsAudio))
+                    player.prepare()
+                    android.widget.Toast.makeText(this@PlaybackService,
+                        t("الملف محذوف من الجهاز، يشتغل الآن من الإنترنت", "The file was deleted from the device. Playing from the internet."),
+                        android.widget.Toast.LENGTH_LONG).show()
+                    return
+                }
                 if (MediaIds.isYouTube(item.mediaId) && retriedIndex != idx) {
                     retriedIndex = idx
                     YouTubeRepo.invalidate(MediaIds.youTubeUrl(item.mediaId))
@@ -64,11 +78,13 @@ class PlaybackService : MediaSessionService() {
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 retriedIndex = -1
+                val swapped = swapPosition
+                swapPosition = 0L
                 val v = mediaItem?.toVideoItem() ?: return
                 com.wetube.app.data.LibraryStore.addHistory(v)
                 // Continue where you left off.
                 if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
-                    val saved = com.wetube.app.data.LibraryStore.resume.value[v.key]
+                    val saved = swapped.takeIf { it > 0 } ?: com.wetube.app.data.LibraryStore.resume.value[v.key]
                     if (saved != null && saved > 5_000) player.seekTo(saved)
                 }
             }
