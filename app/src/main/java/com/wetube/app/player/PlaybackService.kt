@@ -25,6 +25,7 @@ import com.wetube.app.ui.MainActivity
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private var retriedIndex = -1
+    private var localErrorSkips = 0
 
     override fun onCreate() {
         super.onCreate()
@@ -51,6 +52,18 @@ class PlaybackService : MediaSessionService() {
                 // Stream links expire after some hours: fetch fresh links once and retry.
                 val idx = player.currentMediaItemIndex
                 val item = player.currentMediaItem ?: return
+                if (item.mediaId.startsWith(MediaIds.LOCAL) && localErrorSkips < 5 &&
+                    error.errorCode != PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND &&
+                    error.errorCode != PlaybackException.ERROR_CODE_IO_NO_PERMISSION) {
+                    // A damaged spot in a saved film (a piece the site sent broken): skip past it.
+                    localErrorSkips++
+                    val pos = player.currentPosition
+                    val dur = player.duration
+                    player.seekTo(idx, if (dur > 0) minOf(pos + SKIP_MS, dur - 1000) else pos + SKIP_MS)
+                    player.prepare()
+                    player.play()
+                    return
+                }
                 if (MediaIds.isYouTube(item.mediaId) && retriedIndex != idx) {
                     retriedIndex = idx
                     YouTubeRepo.invalidate(MediaIds.youTubeUrl(item.mediaId))
@@ -64,6 +77,7 @@ class PlaybackService : MediaSessionService() {
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 retriedIndex = -1
+                localErrorSkips = 0
                 val v = mediaItem?.toVideoItem() ?: return
                 com.wetube.app.data.LibraryStore.addHistory(v)
                 // Continue where you left off.
@@ -107,6 +121,39 @@ class PlaybackService : MediaSessionService() {
                     }
                 }
                 sbHandler.postDelayed(this, 400)
+            }
+        })
+
+        // Saved films: if playback stops moving at one spot (a broken piece in the file), jump over it
+        // instead of spinning forever.
+        var stuckAt = -1L
+        var stuckSince = 0L
+        var skipMs = SKIP_MS
+        var lastSkipTo = Long.MIN_VALUE / 2
+        val watchdog = android.os.Handler(mainLooper)
+        watchdog.post(object : Runnable {
+            override fun run() {
+                val item = player.currentMediaItem
+                val waiting = player.playWhenReady &&
+                    player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE &&
+                    (player.playbackState == Player.STATE_BUFFERING || player.playbackState == Player.STATE_READY)
+                val pos = player.currentPosition
+                if (item != null && item.mediaId.startsWith(MediaIds.LOCAL) && waiting) {
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (pos != stuckAt) {
+                        // Playing well again for a while: next broken spot starts with a small jump.
+                        if (pos - lastSkipTo > 10_000) skipMs = SKIP_MS
+                        stuckAt = pos; stuckSince = now
+                    } else if (now - stuckSince >= STALL_MS) {
+                        val dur = player.duration
+                        val target = pos + skipMs
+                        if (dur <= 0 || target < dur - 1000) player.seekTo(target) else player.seekToNextMediaItem()
+                        lastSkipTo = target
+                        skipMs = minOf(skipMs * 2, 30_000L) // a longer broken stretch: jump further each time
+                        stuckAt = -1L
+                    }
+                } else stuckAt = -1L
+                watchdog.postDelayed(this, 1_000)
             }
         })
 
@@ -163,5 +210,12 @@ class PlaybackService : MediaSessionService() {
         }
         session = null
         super.onDestroy()
+    }
+
+    private companion object {
+        /** How long a saved film may sit at one spot before we jump over it. */
+        const val STALL_MS = 5_000L
+        /** How far to jump over a broken spot (Dailymotion pieces are 3 s long). */
+        const val SKIP_MS = 3_000L
     }
 }
