@@ -1,7 +1,7 @@
 {
-  "version": "7.8",
-  "versionCode": 69,
+  "version": "7.9",
+  "versionCode": 70,
   "apk": "https://raw.githubusercontent.com/markll911-oss/wetube/main/releases/WeTube.apk",
-  "notes": "الفيديو العمودي صار يملأ شاشة الجوال كلها لما تضغط زر ملء الشاشة، والجوال واقف. وإذا تبغى الصورة كاملة ضم إصبعينك على الشاشة. والفيديو العرضي مثل ما كان.",
-  "notes_en": "Vertical videos now fill the whole phone screen, upright, when you tap full screen. Pinch in to see the whole picture. Horizontal videos work as before."
+  "notes": "إذا حذفت فيديو محمّل من جهازك، صار يشتغل من الإنترنت تلقائياً من نفس المكان اللي وقفت عنده، بدل رسالة الخطأ. ونفس الشي للأغاني.",
+  "notes_en": "If you deleted a downloaded video from your device, it now plays from the internet, from where you left off, instead of showing an error. Songs too."
 }
