@@ -13,8 +13,8 @@ android {
         applicationId = "com.wetube.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 65
-        versionName = "7.4"
+        versionCode = 67
+        versionName = "7.6"
     }
 
     signingConfigs {
