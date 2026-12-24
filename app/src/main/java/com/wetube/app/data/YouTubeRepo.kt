@@ -21,6 +21,7 @@ class SearchPage(
     val dmNext: Int = 0, val query: String = "",
     /** Offset of the next Odysee page (-1 = no more). */
     val odNext: Int = -1,
+    val filter: SearchFilter = SearchFilter(),
 ) { val hasMore get() = next != null || dmNext > 0 || odNext >= 0 }
 
 /** Mixes two result lists evenly so both sources show up together. */
@@ -207,10 +208,10 @@ object YouTubeRepo {
     }
 
     /** [skipYouTube]: search only the other sources (used for background lookups while YouTube is resting). */
-    suspend fun search(query: String, skipYouTube: Boolean = false): SearchPage {
-        val k = query.trim().lowercase() + if (skipYouTube) "\u0000noyt" else ""
+    suspend fun search(query: String, filter: SearchFilter = SearchFilter(), skipYouTube: Boolean = false): SearchPage {
+        val k = query.trim().lowercase() + "|" + filter.key + if (skipYouTube) "|noyt" else ""
         searchCache[k]?.let { (t, page) -> if (System.currentTimeMillis() - t < 10 * 60 * 1000) return page }
-        return searchFresh(query, skipYouTube).also { page ->
+        return searchFresh(query, filter, skipYouTube).also { page ->
             if (page.items.isNotEmpty()) {
                 if (searchCache.size > 200) searchCache.clear()
                 searchCache[k] = System.currentTimeMillis() to page
@@ -218,10 +219,10 @@ object YouTubeRepo {
         }
     }
 
-    private suspend fun searchFresh(query: String, skipYouTube: Boolean): SearchPage = kotlinx.coroutines.coroutineScope {
+    private suspend fun searchFresh(query: String, filter: SearchFilter, skipYouTube: Boolean): SearchPage = kotlinx.coroutines.coroutineScope {
         // Sources stopped in the weekly check (or turned off online) are skipped, so search stays fast.
         val on = SourceStatus::ok
-        val dm = async(Dispatchers.IO) { if (on("dailymotion")) runCatching { Dailymotion.search(query, 1) }.getOrNull() else null }
+        val dm = async(Dispatchers.IO) { if (on("dailymotion")) runCatching { Dailymotion.search(query, 1, filter) }.getOrNull() else null }
         val od = async(Dispatchers.IO) { if (on("odysee")) runCatching { Odysee.search(query, 0) }.getOrNull() else null }
         val ok = async(Dispatchers.IO) { if (on("okru")) runCatching { OkRu.search(query) }.getOrNull() else null }
         val vk = async(Dispatchers.IO) { if (on("vk")) runCatching { Vk.search(query) }.getOrNull() else null }
@@ -230,7 +231,9 @@ object YouTubeRepo {
             if (skipYouTube) return@withContext Result.failure<Triple<List<VideoItem>, Page?, SearchQueryHandler>>(Exception("YouTube resting"))
             runCatching {
                 val handler = yt.searchQHFactory.fromQuery(query, listOf("videos"), "")
-                val info = SearchInfo.getInfo(yt, handler)
+                // Filters chosen (sort, upload date, length): YouTube is asked with its own filter.
+                val info = if (filter.isDefault) SearchInfo.getInfo(yt, handler)
+                    else FilteredSearch.search(yt, handler, filter.youTubeParams())
                 Triple(map(info.relatedItems), info.nextPage, handler)
             }
         }
@@ -241,12 +244,12 @@ object YouTubeRepo {
         val others = interleave(interleave(o?.first ?: emptyList(), k ?: emptyList()), interleave(v ?: emptyList(), a ?: emptyList()))
         SearchPage(relevantTo(query, interleave(interleave(y?.first ?: emptyList(), d?.first ?: emptyList()), others)), y?.second, y?.third,
             dmNext = if (d?.second == true) 2 else 0, query = query,
-            odNext = if (o?.second == true) o.first.size.coerceAtLeast(12) else -1)
+            odNext = if (o?.second == true) o.first.size.coerceAtLeast(12) else -1, filter = filter)
     }
 
     suspend fun searchMore(prev: SearchPage): SearchPage = kotlinx.coroutines.coroutineScope {
         val dm = async(Dispatchers.IO) {
-            if (prev.dmNext > 0) runCatching { Dailymotion.search(prev.query, prev.dmNext) }.getOrNull() else null
+            if (prev.dmNext > 0) runCatching { Dailymotion.search(prev.query, prev.dmNext, prev.filter) }.getOrNull() else null
         }
         val od = async(Dispatchers.IO) {
             if (prev.odNext >= 0) runCatching { Odysee.search(prev.query, prev.odNext) }.getOrNull() else null
@@ -258,7 +261,7 @@ object YouTubeRepo {
         val d = dm.await(); val o = od.await()
         SearchPage(relevantTo(prev.query, interleave(interleave(y?.items?.let { map(it) } ?: emptyList(), d?.first ?: emptyList()), o?.first ?: emptyList())),
             y?.nextPage, prev.handler, dmNext = if (d?.second == true) prev.dmNext + 1 else 0, query = prev.query,
-            odNext = if (o?.second == true) prev.odNext + 12 else -1)
+            odNext = if (o?.second == true) prev.odNext + 12 else -1, filter = prev.filter)
     }
 
     suspend fun suggestions(query: String): List<String> = withContext(Dispatchers.IO) {
