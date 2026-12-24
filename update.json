@@ -1,7 +1,7 @@
 {
-  "version": "7.5",
-  "versionCode": 66,
+  "version": "7.6",
+  "versionCode": 67,
   "apk": "https://raw.githubusercontent.com/markll911-oss/wetube/main/releases/WeTube.apk",
-  "notes": "فلاتر للبحث: رتّب النتائج من الأحدث أو من الأقدم أو الأكثر مشاهدة، واختار تاريخ الرفع (اليوم، هذا الأسبوع، آخر شهر، آخر 3 شهور، آخر سنة) والمدة (قصير، متوسط، حلقات كاملة).",
-  "notes_en": "Search filters: sort results newest first, oldest first or most viewed, and pick the upload date (today, this week, last month, last 3 months, last year) and length (short, medium, full episodes)."
+  "notes": "لما تفتح مسلسل، يدور الحلقات الناقصة في كل المواقع (يوتيوب، Dailymotion، OK.ru، VK، Odysee، archive.org) وبأكثر من طريقة لكتابة الاسم، مثل «فرار» و«الفرار». وفيه فلاتر للبحث: الأحدث والأقدم، وتاريخ الرفع، وطول الفيديو.",
+  "notes_en": "Opening a series now looks for missing episodes on every site (YouTube, Dailymotion, OK.ru, VK, Odysee, archive.org) and with other spellings of the name. Search also has filters: newest/oldest, upload date and length."
 }
