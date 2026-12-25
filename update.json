@@ -1,7 +1,7 @@
 {
-  "version": "7.9",
-  "versionCode": 70,
+  "version": "8.0",
+  "versionCode": 71,
   "apk": "https://raw.githubusercontent.com/markll911-oss/wetube/main/releases/WeTube.apk",
-  "notes": "إذا حذفت فيديو محمّل من جهازك، صار يشتغل من الإنترنت تلقائياً من نفس المكان اللي وقفت عنده، بدل رسالة الخطأ. ونفس الشي للأغاني.",
-  "notes_en": "If you deleted a downloaded video from your device, it now plays from the internet, from where you left off, instead of showing an error. Songs too."
+  "notes": "تحديث مكتبة يوتيوب لآخر إصدار: إصلاح عدد مشاهدات الشورتس في صفحات القنوات.",
+  "notes_en": "YouTube library updated to its latest release: fixes Shorts view counts on channel pages."
 }

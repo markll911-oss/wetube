@@ -13,8 +13,8 @@ android {
         applicationId = "com.wetube.app"
         minSdk = 24
         targetSdk = 35
-        versionCode = 70
-        versionName = "7.9"
+        versionCode = 71
+        versionName = "8.0"
     }
 
     signingConfigs {
@@ -58,11 +58,12 @@ kotlin {
 }
 
 dependencies {
-    // NewPipe Extractor (built from source, GPLv3) + its runtime deps
-    implementation(files("libs/newpipe-extractor.jar", "libs/newpipe-timeago-parser.jar", "libs/nanojson.jar"))
+    // NewPipe Extractor (built from source, GPLv3; since v0.27.2 its jar includes the timeago parser) + its runtime deps
+    implementation(files("libs/newpipe-extractor.jar", "libs/nanojson.jar"))
     implementation("org.jsoup:jsoup:1.24.1")
     implementation("com.google.code.findbugs:jsr305:3.0.2")
-    implementation("com.google.protobuf:protobuf-javalite:4.36.2")
+    implementation("com.google.protobuf:protobuf-javalite:4.37.0")
+    implementation("org.jetbrains.kotlin:kotlin-stdlib:2.5.0")
     implementation("org.mozilla:rhino:1.8.1")
     implementation("org.mozilla:rhino-engine:1.8.1")
 
