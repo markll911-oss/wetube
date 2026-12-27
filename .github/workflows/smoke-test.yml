@@ -10,7 +10,7 @@ permissions:
 jobs:
   smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with: { ref: ci-build }
@@ -26,6 +26,7 @@ jobs:
           keytool -genkeypair -keystore test.jks -storepass testtest -keypass testtest -alias t -keyalg RSA -keysize 2048 -validity 2 -dname "CN=test" -noprompt
           $BT/apksigner sign --ks test.jks --ks-pass pass:testtest --out test.apk app-release-unsigned.apk
       - uses: reactivecircus/android-emulator-runner@v2
+        env: { GH_T: '${{ secrets.GITHUB_TOKEN }}' }
         with:
           api-level: 33
           arch: x86_64
@@ -33,9 +34,5 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: |
-            bash src/.github/shots.sh
-      - name: Push screenshots
-        if: always()
-        run: |
-          cd shots && git init -q && git checkout -q -b ci-screens && git add . && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm shots
-          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}" ci-screens
+            timeout 480 bash src/.github/shots.sh > run.log 2>&1 || true
+            cp run.log shots/ && bash src/.github/push.sh

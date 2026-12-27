@@ -1,5 +1,5 @@
 set -x
-A=adb
+A="timeout 45 adb"
 s(){ sleep "${2:-2}"; $A exec-out screencap -p > shots/$1.png; }
 tap(){ $A shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; $A pull /sdcard/u.xml u.xml >/dev/null; P=$(python3 - "$1" <<'P'
 import re,sys
@@ -30,4 +30,4 @@ tap "الرئيسية"; sleep 2; tap "مسلسلات"; s 7-search 15
 $A shell wm size 1600x1000; $A shell wm density 200; s 8-wide 5
 tap "الرئيسية"; s 9-wide-home 5
 $A logcat -d > logcat.txt; grep -E "FATAL EXCEPTION|ANR in com.wetube" -A25 logcat.txt > shots/crash.txt || true
-true
+
