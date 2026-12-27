@@ -11,7 +11,6 @@ for m in re.finditer(r'<node [^>]*>',x):
 P
 ); [ -n "$P" ] && $A shell input tap $P || echo "NOT FOUND $1"; }
 mkdir -p shots
-$A shell wm size 1080x2340; $A shell wm density 420
 $A install -r test.apk
 $A shell pm grant com.wetube.app android.permission.POST_NOTIFICATIONS
 $A logcat -c
