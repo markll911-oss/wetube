@@ -17,12 +17,10 @@ $A logcat -c
 $A shell monkey -p com.wetube.app -c android.intent.category.LAUNCHER 1
 s 1-home 28
 tap "لاحقًا"; s 1-home 3
-$A shell input swipe 250 700 850 700 200; s 1b-swiped 3
-$A shell input swipe 540 1300 540 500 400; s 2-feed 5
+$A shell input tap 540 550; s 3-watch 25
+$A shell input swipe 540 1500 540 900 300; s 3b-watch 3
+$A shell input keyevent 4; s 4-mini 5
 tap "قوائمي"; s 5-lists 4
 tap "التحميلات"; s 6-downloads 4
-tap "الرئيسية"; sleep 3; tap "مسلسلات"; s 7-search 22
-$A shell input tap 540 1000; s 3-watch 22
-$A shell input keyevent 4; s 4-mini 5
-$A shell settings put system accelerometer_rotation 0; $A shell settings put system user_rotation 1; s 8-wide 6
+tap "الرئيسية"; $A shell settings put system accelerometer_rotation 0; $A shell settings put system user_rotation 1; s 8-wide 8
 $A logcat -d > logcat.txt; grep -E "FATAL EXCEPTION|ANR in com.wetube" -A25 logcat.txt > shots/crash.txt || true
