@@ -61,10 +61,11 @@ private fun heroWidth(screen: Dp): Dp = if (screen < 600.dp) screen - 56.dp else
 fun Featured(items: List<VideoItem>, onOpen: (VideoItem) -> Unit) {
     val pager = rememberPagerState { items.size }
     BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 6.dp)) {
-        val side = if (maxWidth < 600.dp) 28.dp else 8.dp
+        val full = maxWidth
+        val side = if (full < 600.dp) 28.dp else 8.dp
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             HorizontalPager(pager, contentPadding = PaddingValues(horizontal = side), pageSpacing = 4.dp,
-                pageSize = PageSize.Fixed(heroWidth(maxWidth)), key = { items[it].url }) { i ->
+                pageSize = PageSize.Fixed(heroWidth(full)), key = { items[it].url }) { i ->
                 HeroCard(items[i], Modifier.graphicsLayer {
                     // The neighbours sit slightly behind the card in the middle.
                     val off = ((pager.currentPage - i) + pager.currentPageOffsetFraction).absoluteValue.coerceIn(0f, 1f)
