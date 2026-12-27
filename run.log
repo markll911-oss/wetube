@@ -1,0 +1,91 @@
++ A='timeout 45 adb'
++ mkdir -p shots
++ timeout 45 adb install -r test.apk
+Serving...
+All files should be loaded. Notifying the device.
+Performing Incremental Install
+Success
+Install command complete in 3854 ms
++ timeout 45 adb shell pm grant com.wetube.app android.permission.POST_NOTIFICATIONS
++ timeout 45 adb logcat -c
++ timeout 45 adb shell monkey -p com.wetube.app -c android.intent.category.LAUNCHER 1
+  bash arg: -p
+  bash arg: com.wetube.app
+  bash arg: -c
+  bash arg: android.intent.category.LAUNCHER
+  bash arg: 1
+args: [-p, com.wetube.app, -c, android.intent.category.LAUNCHER, 1]
+ arg: "-p"
+ arg: "com.wetube.app"
+ arg: "-c"
+ arg: "android.intent.category.LAUNCHER"
+ arg: "1"
+data="com.wetube.app"
+data="android.intent.category.LAUNCHER"
+Events injected: 1
+## Network stats: elapsed time=220ms (0ms mobile, 0ms wifi, 220ms not connected)
++ s 1-home 28
++ sleep 28
++ timeout 45 adb exec-out screencap -p
++ tap لاحقًا
++ timeout 45 adb shell uiautomator dump /sdcard/u.xml
++ timeout 45 adb pull /sdcard/u.xml u.xml
+/sdcard/u.xml: 1 file pulled, 0 skipped. 0.4 MB/s (20114 bytes in 0.044s)
+++ python3 - لاحقًا
++ P=
++ '[' -n '' ']'
++ echo 'NOT FOUND لاحقًا'
+NOT FOUND لاحقًا
++ s 1-home 3
++ sleep 3
++ timeout 45 adb exec-out screencap -p
++ timeout 45 adb shell input tap 540 550
++ s 3-watch 25
++ sleep 25
++ timeout 45 adb exec-out screencap -p
++ timeout 45 adb shell input swipe 540 1500 540 900 300
++ s 3b-watch 3
++ sleep 3
++ timeout 45 adb exec-out screencap -p
++ timeout 45 adb shell input keyevent 4
++ s 4-mini 5
++ sleep 5
++ timeout 45 adb exec-out screencap -p
++ tap قوائمي
++ timeout 45 adb shell uiautomator dump /sdcard/u.xml
++ timeout 45 adb pull /sdcard/u.xml u.xml
+/sdcard/u.xml: 1 file pulled, 0 skipped. 15.6 MB/s (28209 bytes in 0.002s)
+++ python3 - قوائمي
++ P='539 1713'
++ '[' -n '539 1713' ']'
++ timeout 45 adb shell input tap 539 1713
++ s 5-lists 4
++ sleep 4
++ timeout 45 adb exec-out screencap -p
++ tap التحميلات
++ timeout 45 adb shell uiautomator dump /sdcard/u.xml
++ timeout 45 adb pull /sdcard/u.xml u.xml
+/sdcard/u.xml: 1 file pulled, 0 skipped. 13.6 MB/s (19024 bytes in 0.001s)
+++ python3 - التحميلات
++ P='345 1713'
++ '[' -n '345 1713' ']'
++ timeout 45 adb shell input tap 345 1713
++ s 6-downloads 4
++ sleep 4
++ timeout 45 adb exec-out screencap -p
++ tap الرئيسية
++ timeout 45 adb shell uiautomator dump /sdcard/u.xml
++ timeout 45 adb pull /sdcard/u.xml u.xml
+/sdcard/u.xml: 1 file pulled, 0 skipped. 14.0 MB/s (20315 bytes in 0.001s)
+++ python3 - الرئيسية
++ P='928 1713'
++ '[' -n '928 1713' ']'
++ timeout 45 adb shell input tap 928 1713
++ timeout 45 adb shell settings put system accelerometer_rotation 0
++ timeout 45 adb shell settings put system user_rotation 1
++ s 8-wide 8
++ sleep 8
++ timeout 45 adb exec-out screencap -p
++ timeout 45 adb logcat -d
++ grep -E 'FATAL EXCEPTION|ANR in com.wetube' -A25 logcat.txt
++ true
