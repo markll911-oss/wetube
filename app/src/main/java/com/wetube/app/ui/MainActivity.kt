@@ -390,12 +390,14 @@ class MainActivity : ComponentActivity() {
                         exit = androidx.compose.animation.slideOutVertically { it } + androidx.compose.animation.fadeOut(),
                     ) { MiniPlayer { stack.add(Screen.Watch) } }
                     if (!wide) {
-                        androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        // A rounded bar set in from the screen edges.
+                        val bar = RoundedCornerShape(26.dp)
                         Row(
-                            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(top = 4.dp, bottom = 2.dp),
-                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceEvenly,
+                            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp)
+                                .clip(bar).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, bar).padding(horizontal = 6.dp, vertical = 6.dp),
                         ) {
-                            TabItems(tab, screen, playerState.hasItems, rail = false)
+                            TabItems(tab, screen, playerState.hasItems, rail = false, itemModifier = Modifier.weight(1f))
                         }
                     }
                 }
@@ -498,7 +500,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun TabItems(tab: Screen, screen: Screen, hasPlayer: Boolean, rail: Boolean) {
+    private fun TabItems(tab: Screen, screen: Screen, hasPlayer: Boolean, rail: Boolean, itemModifier: Modifier = Modifier) {
         val entries = listOf(
             Triple(Screen.Home, t("الرئيسية", "Home"), Icons.Default.Home),
             Triple(Screen.Subscriptions, t("الاشتراكات", "Subscriptions"), Icons.Default.Subscriptions),
@@ -513,25 +515,26 @@ class MainActivity : ComponentActivity() {
             }
             if (rail) NavigationRailItem(selected, onClick, { Icon(icon, null) }, label = { Text(label) })
             else {
-                // Can't call RowScope extension here; use a simple helper instead.
-                BottomItem(selected, onClick, icon, label)
+                BottomItem(selected, onClick, icon, label, itemModifier)
             }
         }
     }
 
     @Composable
-    private fun BottomItem(selected: Boolean, onClick: () -> Unit, icon: androidx.compose.ui.graphics.vector.ImageVector, label: String) {
+    private fun BottomItem(selected: Boolean, onClick: () -> Unit, icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, modifier: Modifier) {
         val c = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
         Column(
-            Modifier.width(76.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 4.dp)
+            modifier.clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick).padding(vertical = 4.dp)
                 .semantics { contentDescription = label },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // A small amber dot marks the open tab, instead of a tinted pill.
-            Box(Modifier.size(4.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                .background(if (selected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent))
-            Icon(icon, null, Modifier.padding(top = 3.dp, bottom = 1.dp).size(24.dp), tint = c)
-            Text(label, fontSize = 11.sp, maxLines = 1, color = c, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+            // The open tab sits in a filled pill of the accent color.
+            val fill by androidx.compose.animation.animateColorAsState(
+                MaterialTheme.colorScheme.primary.copy(alpha = if (selected) 1f else 0f), androidx.compose.animation.core.tween(160), label = "tab")
+            Box(Modifier.size(width = 52.dp, height = 30.dp).background(fill, RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
+                Icon(icon, null, Modifier.size(22.dp), tint = if (selected) MaterialTheme.colorScheme.onPrimary else c)
+            }
+            Text(label, fontSize = 11.sp, maxLines = 1, softWrap = false, color = c, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
         }
     }
 
@@ -592,17 +595,17 @@ class MainActivity : ComponentActivity() {
                     state = androidx.compose.foundation.gestures.rememberDraggableState { d -> dragY = (dragY + d).coerceAtLeast(0f) },
                     onDragStopped = { if (dragY > with(density) { 60.dp.toPx() }) close() else dragY = 0f },
                 )
-                .padding(horizontal = 8.dp, vertical = 4.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .padding(horizontal = 12.dp, vertical = 4.dp)
+                .clip(RoundedCornerShape(20.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp))
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp))
                 .clickable(onClick = onOpen),
         ) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Thumb(cur.thumbnail, -1, Modifier.width(88.dp), cur.localIsAudio)
+            Thumb(cur.thumbnail, -1, Modifier.width(80.dp), cur.localIsAudio, radius = 12.dp)
             Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                 Text(cur.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
                 Row(verticalAlignment = Alignment.CenterVertically) {

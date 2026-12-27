@@ -260,12 +260,12 @@ fun PlaylistsScreen(onSettings: () -> Unit = {}, onOpen: (String) -> Unit) {
 fun PlaylistCard(p: com.wetube.app.data.Playlist, series: Boolean, onClick: () -> Unit) {
             Card(
                 Modifier.padding(6.dp).fillMaxWidth().clickable(onClick = onClick),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
             ) {
                 Column {
-                    Thumb(p.items.firstOrNull()?.thumbnail, -1, Modifier.fillMaxWidth())
-                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Thumb(p.items.firstOrNull()?.thumbnail, -1, Modifier.padding(8.dp).fillMaxWidth())
+                    Row(Modifier.padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(if (series) Icons.Default.Movie else Icons.AutoMirrored.Filled.QueueMusic, null, tint = MaterialTheme.colorScheme.primary)
                         Column(Modifier.padding(start = 10.dp)) {
                             Text(p.name, fontWeight = FontWeight.Bold, maxLines = 1)

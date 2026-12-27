@@ -36,7 +36,7 @@ fun shimmerBrush(): Brush {
 fun VideoCardSkeleton(modifier: Modifier = Modifier) {
     val b = shimmerBrush()
     Column(modifier.padding(6.dp)) {
-        androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(b))
+        androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(ThumbRadius)).background(b))
         androidx.compose.foundation.layout.Box(Modifier.padding(top = 10.dp).fillMaxWidth(0.9f).height(14.dp).clip(RoundedCornerShape(4.dp)).background(b))
         androidx.compose.foundation.layout.Box(Modifier.padding(top = 6.dp).fillMaxWidth(0.5f).height(12.dp).clip(RoundedCornerShape(4.dp)).background(b))
     }

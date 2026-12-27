@@ -51,14 +51,14 @@ import com.wetube.app.data.t
 @Composable
 fun SeriesCard(g: Episodes.Group, modifier: Modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), onClick: () -> Unit) {
     Surface(
-        onClick = onClick, shape = RoundedCornerShape(14.dp),
+        onClick = onClick, shape = RoundedCornerShape(CardRadius),
         color = MaterialTheme.colorScheme.surfaceVariant,
         modifier = modifier,
     ) {
         Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box {
-                AsyncImage(g.thumbnail, null, Modifier.width(150.dp).size(150.dp, 84.dp).clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop)
-                Surface(color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.7f), shape = RoundedCornerShape(topStart = 10.dp, bottomEnd = 10.dp),
+                AsyncImage(g.thumbnail, null, Modifier.width(150.dp).size(150.dp, 84.dp).clip(RoundedCornerShape(ThumbRadius)), contentScale = ContentScale.Crop)
+                Surface(color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.7f), shape = RoundedCornerShape(topStart = ThumbRadius, bottomEnd = ThumbRadius),
                     modifier = Modifier.align(Alignment.BottomEnd)) {
                     Icon(Icons.AutoMirrored.Filled.PlaylistPlay, null, Modifier.padding(4.dp).size(22.dp), tint = androidx.compose.ui.graphics.Color.White)
                 }

@@ -78,13 +78,14 @@ class VideoActions(
 }
 
 @Composable
-fun Thumb(url: String?, duration: Long, modifier: Modifier = Modifier, audio: Boolean = false, progressKey: String? = null) {
+fun Thumb(url: String?, duration: Long, modifier: Modifier = Modifier, audio: Boolean = false, progressKey: String? = null,
+          radius: androidx.compose.ui.unit.Dp = ThumbRadius) {
     val progressMap by com.wetube.app.data.LibraryStore.progress.collectAsState()
     val watched = progressKey?.let { progressMap[it] }
     Box(
         modifier
             .aspectRatio(16f / 9f)
-            .clip(RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(radius))
             .background(MaterialTheme.colorScheme.surfaceVariant)
     ) {
         if (url != null) {
@@ -101,20 +102,41 @@ fun Thumb(url: String?, duration: Long, modifier: Modifier = Modifier, audio: Bo
                 d, color = Color.White, fontSize = 12.sp,
                 fontFamily = androidx.compose.ui.text.font.FontFamily.Default,
                 style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
-                modifier = Modifier.align(Alignment.BottomStart).padding(5.dp)
-                    .background(Color(0xD90E1B1C), RoundedCornerShape(3.dp)).padding(horizontal = 5.dp, vertical = 1.dp)
+                modifier = Modifier.align(Alignment.BottomStart).padding(8.dp).padding(bottom = if ((watched ?: 0f) > 0f) 8.dp else 0.dp)
+                    .background(Color(0xD90E1B1C), RoundedCornerShape(7.dp)).padding(horizontal = 6.dp, vertical = 1.dp)
             )
         }
-        if (watched != null && watched > 0f) {
-            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x66000000)))
-            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(watched).height(3.dp).background(MaterialTheme.colorScheme.primary))
-        }
+        if (watched != null && watched > 0f) WatchedBar(watched, Modifier.align(Alignment.BottomCenter))
     }
+}
+
+/** One corner radius for every video picture, and one for the cards around them. */
+val ThumbRadius = 14.dp
+val CardRadius = 18.dp
+
+/** How much of the video was watched: a rounded bar set in from the rounded corners, so they don't cut it. */
+@Composable
+fun WatchedBar(fraction: Float, modifier: Modifier = Modifier) {
+    val round = RoundedCornerShape(2.dp)
+    Box(modifier.padding(horizontal = 10.dp, vertical = 7.dp).fillMaxWidth().height(4.dp).clip(round).background(Color(0x80FFFFFF))) {
+        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(4.dp).clip(round).background(MaterialTheme.colorScheme.primary))
+    }
+}
+
+/** Clickable that gives slightly under the finger. */
+@Composable
+fun Modifier.pressable(shape: androidx.compose.ui.graphics.Shape, onClick: () -> Unit): Modifier {
+    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val scale by androidx.compose.animation.core.animateFloatAsState(if (pressed) 0.98f else 1f,
+        androidx.compose.animation.core.tween(140, easing = androidx.compose.animation.core.CubicBezierEasing(0.23f, 1f, 0.32f, 1f)), label = "press")
+    return this.graphicsLayer { scaleX = scale; scaleY = scale }.clip(shape)
+        .clickable(source, androidx.compose.foundation.LocalIndication.current, onClick = onClick)
 }
 
 @Composable
 fun VideoCard(item: VideoItem, onClick: () -> Unit, actions: VideoActions?, modifier: Modifier = Modifier) {
-    Column(modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(8.dp)) {
+    Column(modifier.pressable(RoundedCornerShape(CardRadius), onClick).padding(6.dp)) {
         Thumb(item.thumbnail, item.durationSec, Modifier.fillMaxWidth(), item.localIsAudio, item.key)
         Row(Modifier.padding(top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
@@ -133,7 +155,7 @@ fun VideoCard(item: VideoItem, onClick: () -> Unit, actions: VideoActions?, modi
 fun VideoRow(item: VideoItem, onClick: () -> Unit, actions: VideoActions?, modifier: Modifier = Modifier,
              highlighted: Boolean = false, trailing: @Composable (() -> Unit)? = null) {
     Row(
-        modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(8.dp))
+        modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(CardRadius))
             .background(if (highlighted) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
             .clickable(onClick = onClick).padding(6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -192,9 +214,8 @@ fun MoreMenu(item: VideoItem, actions: VideoActions) {
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
-    // Quiet label over the section, not a shouting headline.
-    Text(text, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        letterSpacing = 0.2.sp, modifier = modifier.padding(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 8.dp))
+    Text(text, fontSize = 18.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface,
+        modifier = modifier.padding(start = 14.dp, end = 14.dp, top = 20.dp, bottom = 8.dp))
 }
 
 @Composable
@@ -276,38 +297,33 @@ fun shortAge(item: VideoItem): String {
 }
 
 /**
- * Full-width feed card: big edge-to-edge thumbnail, bold title, channel avatar with
+ * Feed card: big rounded thumbnail, bold title, channel avatar with
  * views and age, and quick actions (save, download, share, more).
  */
 @Composable
-fun FeedCard(item: VideoItem, onClick: () -> Unit, actions: VideoActions?, edgeToEdge: Boolean, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(if (edgeToEdge) 0.dp else 6.dp)
+fun FeedCard(item: VideoItem, onClick: () -> Unit, actions: VideoActions?, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(CardRadius)
     Column(
-        modifier.fillMaxWidth().padding(bottom = 18.dp)
-            .then(if (edgeToEdge) Modifier else Modifier.padding(horizontal = 8.dp))
-            .clickable(onClick = onClick),
+        modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 18.dp).pressable(shape, onClick),
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).sharedVideo(item.url).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
             if (item.thumbnail != null) coil.compose.AsyncImage(item.thumbnail, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            val progressMap by com.wetube.app.data.LibraryStore.progress.collectAsState()
+            val watched = progressMap[item.key] ?: 0f
             val d = formatDuration(item.durationSec)
             if (d.isEmpty() && !item.isLocal && item.url.isNotBlank()) Text(t("مباشر", "LIVE"), color = Color(0xFF0E1B1C), fontSize = 11.sp, fontWeight = FontWeight.ExtraBold,
-                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).background(Amber, RoundedCornerShape(3.dp)).padding(horizontal = 6.dp, vertical = 1.dp))
+                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).background(Amber, RoundedCornerShape(7.dp)).padding(horizontal = 8.dp, vertical = 1.dp))
             if (d.isNotEmpty()) Text(
                 d, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium,
                 fontFamily = androidx.compose.ui.text.font.FontFamily.Default,
                 style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
-                modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp)
-                    .background(Color(0xD90E1B1C), RoundedCornerShape(3.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp).padding(bottom = if (watched > 0f) 8.dp else 0.dp)
+                    .background(Color(0xD90E1B1C), RoundedCornerShape(7.dp)).padding(horizontal = 6.dp, vertical = 1.dp),
             )
-            val progressMap by com.wetube.app.data.LibraryStore.progress.collectAsState()
-            val watched = progressMap[item.key]
-            if (watched != null && watched > 0f) {
-                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x66FFFFFF)))
-                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(watched).height(3.dp).background(MaterialTheme.colorScheme.primary))
-            }
+            if (watched > 0f) WatchedBar(watched, Modifier.align(Alignment.BottomCenter))
         }
         // Avatar on the side, then title and "channel · views · age", then the menu.
-        Row(Modifier.fillMaxWidth().padding(start = if (edgeToEdge) 12.dp else 0.dp, end = 0.dp, top = 10.dp), verticalAlignment = Alignment.Top) {
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.Top) {
             Box(
                 Modifier.size(36.dp).clip(androidx.compose.foundation.shape.CircleShape)
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest)

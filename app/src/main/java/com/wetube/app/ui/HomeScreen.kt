@@ -279,28 +279,18 @@ fun HomeScreen(state: HomeState, actions: VideoActions, onOpen: (VideoItem) -> U
                 t("أغاني", "Music") to t("اغاني", "music"), t("أفلام", "Movies") to t("فيلم كامل", "full movie"),
                 t("مباشر", "Live") to "\u0000live",
             )
-            // Text tabs with an amber underline under the chosen one, over a hairline.
-            Box {
-            androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 8.dp),
-                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp)) {
+            // Filter pills; the chosen one is filled.
+            androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
                 items(topics.size) { i ->
                     val (label, q) = topics[i]
                     val selected = if (q.isEmpty()) state.shownQuery.isEmpty() else state.shownQuery == q
-                    Column(Modifier.clip(RoundedCornerShape(6.dp))
-                        .clickable {
-                            if (q == "\u0000live") onOpenLive()
-                            else if (q.isEmpty()) { state.query = ""; state.shownQuery = ""; state.results = emptyList() }
-                            else { search(q); state.query = "" }
-                        }.padding(horizontal = 8.dp).padding(top = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(label, fontSize = 14.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
-                        Box(Modifier.padding(top = 6.dp).height(2.dp).width(if (selected) 28.dp else 0.dp)
-                            .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(1.dp)))
+                    TopicPill(label, selected) {
+                        if (q == "\u0000live") onOpenLive()
+                        else if (q.isEmpty()) { state.query = ""; state.shownQuery = ""; state.results = emptyList() }
+                        else { search(q); state.query = "" }
                     }
                 }
-            }
-            androidx.compose.material3.HorizontalDivider(Modifier.align(Alignment.BottomCenter), thickness = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant)
             }
         }
         LaunchedEffect(searchOpen) { if (searchOpen) runCatching { searchFocus.requestFocus() } }
@@ -324,7 +314,7 @@ fun HomeScreen(state: HomeState, actions: VideoActions, onOpen: (VideoItem) -> U
                         }
                     },
                     singleLine = true,
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(50),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { search(state.query) }),
                     modifier = Modifier.weight(1f).focusRequester(searchFocus)
@@ -340,7 +330,7 @@ fun HomeScreen(state: HomeState, actions: VideoActions, onOpen: (VideoItem) -> U
                 )
               }
                 if (suggestions.isNotEmpty()) {
-                    Surface(tonalElevation = 6.dp, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                    Surface(tonalElevation = 6.dp, shape = RoundedCornerShape(CardRadius), modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
                         Column {
                             suggestions.forEach { s ->
                                 Row(
@@ -380,11 +370,13 @@ fun HomeScreen(state: HomeState, actions: VideoActions, onOpen: (VideoItem) -> U
                         loadMore()
                     }
                 }
+                // The first trending videos lead the home page in a big carousel; the rest stay in the list below.
+                val featured = if (showingSearch || list.size < 8) emptyList() else list.take(5)
                 val phone = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 600
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = 340.dp),
                     state = grid,
-                    contentPadding = PaddingValues(horizontal = if (phone) 0.dp else 8.dp, vertical = 4.dp),
+                    contentPadding = PaddingValues(horizontal = if (phone) 6.dp else 8.dp, vertical = 4.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     if (showingSearch) {
@@ -434,6 +426,8 @@ fun HomeScreen(state: HomeState, actions: VideoActions, onOpen: (VideoItem) -> U
                             }
                         }
                     } else {
+                        if (state.trending == null) item(span = { GridItemSpan(maxLineSpan) }) { FeaturedSkeleton() }
+                        else if (featured.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Featured(featured, onOpen) }
                         // The video that is playing now is already in the mini player, so it isn't listed again.
                         val playingKey = nowPlaying.current?.key
                         val cont = history.filter { it.key != playingKey && (progress[it.key] ?: 0f) in 0.01f..0.97f }.take(15)
@@ -452,9 +446,9 @@ fun HomeScreen(state: HomeState, actions: VideoActions, onOpen: (VideoItem) -> U
                                 ) {
                                     items(playlists.size, key = { playlists[it].id }) { i ->
                                         val p = playlists[i]
-                                        Column(Modifier.width(200.dp).clickable { onOpenPlaylist(p.id) }) {
+                                        Column(Modifier.width(200.dp).pressable(RoundedCornerShape(ThumbRadius)) { onOpenPlaylist(p.id) }.padding(bottom = 4.dp)) {
                                             Thumb(p.items.firstOrNull()?.thumbnail, -1, Modifier.fillMaxWidth())
-                                            Text(p.name, maxLines = 1, modifier = Modifier.padding(top = 6.dp))
+                                            Text(p.name, maxLines = 1, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
                                             Text(t("${p.items.size} عنصر", "${p.items.size} items"), fontSize = androidx.compose.ui.unit.TextUnit(12f, androidx.compose.ui.unit.TextUnitType.Sp),
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
@@ -485,7 +479,7 @@ fun HomeScreen(state: HomeState, actions: VideoActions, onOpen: (VideoItem) -> U
                         }
                     }
                     if (!showingSearch && state.trending == null) items(8) { VideoCardSkeleton() }
-                    items(list, key = { it.url }) { v -> FeedCard(v, { onOpen(v) }, actions, edgeToEdge = phone) }
+                    items(if (showingSearch) list else list.drop(featured.size), key = { it.url }) { v -> FeedCard(v, { onOpen(v) }, actions) }
                     if (showingSearch && state.loadingMore) items(4) { VideoCardSkeleton() }
                     if (showingSearch && list.isEmpty() && !state.loadingMore) item(span = { GridItemSpan(maxLineSpan) }) {
                         if (filter.isDefault) EmptyHint(t("ما لقيت شي بهذا الاسم. جرّب كلمة ثانية.", "Nothing by that name. Try another word."), icon = androidx.compose.material.icons.Icons.Default.SearchOff)
