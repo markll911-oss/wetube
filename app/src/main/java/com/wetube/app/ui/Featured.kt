@@ -40,7 +40,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -93,8 +92,7 @@ private fun HeroCard(item: VideoItem, modifier: Modifier, onClick: () -> Unit) {
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.3f to Color.Transparent, 0.62f to Color(0xB30A1415), 1f to Color(0xF20A1415))))
         Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                Text(item.title, color = Color.White, fontSize = 18.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                VideoTitle(item.title, 18, 26, weight = FontWeight.Bold, color = Color.White)
                 val meta = listOf(formatDuration(item.durationSec),
                     compactViews(item.viewCount).let { if (it.isEmpty()) "" else t("$it مشاهدة", "$it views") }, shortAge(item)).filter { it.isNotBlank() }
                 if (meta.isNotEmpty()) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

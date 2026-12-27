@@ -110,6 +110,20 @@ fun Thumb(url: String?, duration: Long, modifier: Modifier = Modifier, audio: Bo
     }
 }
 
+/**
+ * A video's title. The text keeps its own direction and sits on the side the interface starts from: an English title
+ * cut with "…" in the Arabic interface used to lose its first letters.
+ */
+@Composable
+fun VideoTitle(text: String, size: Int, line: Int, modifier: Modifier = Modifier, maxLines: Int = 2,
+               weight: FontWeight = FontWeight.SemiBold, color: Color = Color.Unspecified) {
+    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    Text(text, modifier = modifier.fillMaxWidth(), color = color, maxLines = maxLines, overflow = TextOverflow.Ellipsis, fontWeight = weight,
+        fontSize = size.sp, lineHeight = line.sp,
+        textAlign = if (rtl) androidx.compose.ui.text.style.TextAlign.Right else androidx.compose.ui.text.style.TextAlign.Left,
+        style = androidx.compose.material3.LocalTextStyle.current.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Content))
+}
+
 /** One corner radius for every video picture, and one for the cards around them. */
 val ThumbRadius = 14.dp
 val CardRadius = 18.dp
@@ -140,7 +154,7 @@ fun VideoCard(item: VideoItem, onClick: () -> Unit, actions: VideoActions?, modi
         Thumb(item.thumbnail, item.durationSec, Modifier.fillMaxWidth(), item.localIsAudio, item.key)
         Row(Modifier.padding(top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f)) {
-                Text(item.title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 21.sp)
+                VideoTitle(item.title, 15, 21)
                 if (item.uploader.isNotBlank()) {
                     Text(item.uploader, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -163,7 +177,7 @@ fun VideoRow(item: VideoItem, onClick: () -> Unit, actions: VideoActions?, modif
         Thumb(item.thumbnail, item.durationSec, Modifier.width(150.dp), item.localIsAudio, item.key)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(item.title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 20.sp)
+            VideoTitle(item.title, 14, 20)
             if (item.uploader.isNotBlank()) Text(item.uploader, maxLines = 1, fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -334,7 +348,7 @@ fun FeedCard(item: VideoItem, onClick: () -> Unit, actions: VideoActions?, modif
                 else Text(item.uploader.take(1).uppercase(), fontWeight = FontWeight.Bold)
             }
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text(item.title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
+                VideoTitle(item.title, 15, 21)
                 val meta = listOf(item.uploader, com.wetube.app.data.MoreSources.label(item.url),
                     compactViews(item.viewCount).let { if (it.isEmpty()) "" else t("$it مشاهدة", "$it views") }, shortAge(item))
                     .filter { it.isNotBlank() }.joinToString(" · ")

@@ -607,7 +607,7 @@ class MainActivity : ComponentActivity() {
         ) {
             Thumb(cur.thumbnail, -1, Modifier.width(80.dp), cur.localIsAudio, radius = 12.dp)
             Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                Text(cur.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+                VideoTitle(cur.title, 15, 21, maxLines = 1)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (s.audioOnly) Icon(Icons.Default.Headphones, null, Modifier.padding(end = 4.dp).size(13.dp), tint = MaterialTheme.colorScheme.primary)
                     Text(if (s.audioOnly) t("صوت فقط", "Audio only") else cur.uploader, maxLines = 1, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
