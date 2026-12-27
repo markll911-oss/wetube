@@ -31,11 +31,11 @@ jobs:
           api-level: 33
           arch: x86_64
           target: google_apis
-          profile: pixel_6
+          profile: Nexus 5
           cores: 4
           ram-size: 4096M
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu guest -noaudio -no-boot-anim
           script: |
             timeout 480 bash src/.github/shots.sh > run.log 2>&1 || true
             cp run.log shots/ && bash src/.github/push.sh
