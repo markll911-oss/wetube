@@ -9,6 +9,7 @@ import com.wetube.tv.Caption
 import com.wetube.tv.Captions
 import com.wetube.tv.Library
 import com.wetube.tv.Media
+import com.wetube.tv.Mine
 import com.wetube.tv.Opening
 import com.wetube.tv.Producer
 import com.wetube.tv.TvApp
@@ -138,12 +139,13 @@ class ServerTest {
     private val showsFile = File.createTempFile("shows", ".json").apply { delete() }
     private var tvs = emptyList<String>()
     private val folder = java.nio.file.Files.createTempDirectory("opening").toFile()
+    private val videos = java.nio.file.Files.createTempDirectory("videos").toFile()
     private val main = media { if (it == "blockedVid0") throw IllegalStateException("Sign in") else yt.info(it) }
     init { SourceStatus.onlyYouTube = false; Http.interceptors.clear(); Http.interceptors += yt.web(); forget() }
     /** Searches are kept for ten minutes, which would carry one test's series into the next. */
     private fun forget() = com.wetube.app.data.YouTubeRepo::class.java.getDeclaredField("searchCache").apply { isAccessible = true }.get(com.wetube.app.data.YouTubeRepo).let { (it as MutableMap<*, *>).clear() }
     private val tvApp = TvApp(File(folder, "tv-app.json"), { emptyList() }, {})
-    private val server = Server(listOf(0), main, Api(main, Library(file), {}, null, showsFile), Opening(folder), TvRemote(File(folder, "tv.json"), {}) { tvs }, tvApp, { listOf("192.168.1.5") }, {}).apply { start() }
+    private val server = Server(listOf(0), main, Api(main, Library(file), {}, null, showsFile, Mine(videos)), Opening(folder), TvRemote(File(folder, "tv.json"), {}) { tvs }, tvApp, { listOf("192.168.1.5") }, {}).apply { start() }
     private val client = HttpClient.newHttpClient()
     private fun call(path: String, body: String? = null, range: String? = null, origin: String? = null): HttpResponse<ByteArray> {
         val b = HttpRequest.newBuilder(URI("http://127.0.0.1:${server.port}$path"))
@@ -171,6 +173,28 @@ class ServerTest {
         assertEquals("sidx", r.body().copyOfRange(4, 8).toString(Charsets.US_ASCII))
         assertTrue(yt.requests.all { it.startsWith("POST") && "range=793-892" in it && "rn=" in it }, yt.requests.toString())
         assertEquals(762654, call(video).body().size)
+    }
+
+    @Test fun ownFilesPlayInOrderAndNothingElseIsHandedOut() {
+        val data = ByteArray(1000) { it.toByte() }
+        File(videos, "رحلة 10.mkv").writeBytes(data); File(videos, "رحلة 2.mp4").writeBytes(data); File(videos, "notes.txt").writeText("x"); File(videos, ".hidden.mp4").writeText("x")
+        File(videos, "مسلسل").mkdir(); File(videos, "مسلسل/الحلقة 1.AVI").writeBytes(data)
+        val groups = json("/api/mine").getJSONArray("groups").map { it as JSONObject }
+        assertEquals(listOf("", "مسلسل"), groups.map { it.getString("name") })
+        val (two, ten) = items(groups[0]); assertEquals(listOf("رحلة 2", "رحلة 10"), listOf(two, ten).map { it.getString("title") }); assertEquals(2, items(groups[0]).size)
+        val asked = yt.requests.size
+        val p = json("/api/play", JSONObject().put("item", two)); assertFalse(p.getBoolean("episode"))
+        val link = p.getString("mp4"); assertTrue(link.endsWith(".mp4"))
+        val all = call(link); assertEquals(200, all.statusCode()); assertContentEquals(data, all.body()); assertEquals("video/mp4", all.headers().firstValue("Content-Type").get())
+        val part = call(link, range = "bytes=100-199"); assertEquals(206, part.statusCode()); assertContentEquals(data.copyOfRange(100, 200), part.body()); assertEquals("bytes 100-199/1000", part.headers().firstValue("Content-Range").get())
+        assertContentEquals(data.copyOfRange(990, 1000), call(link, range = "bytes=-10").body()); assertContentEquals(data.copyOfRange(990, 1000), call(link, range = "bytes=990-").body())
+        assertEquals(416, call(link, range = "bytes=1000-").statusCode())
+        assertEquals(listOf("رحلة 10"), items(json("/api/next", JSONObject().put("item", two))).map { it.getString("title") })
+        // An episode's file name is not searched for on the internet.
+        assertEquals(0, items(json("/api/next", JSONObject().put("item", items(groups[1])[0]))).size); assertEquals(asked, yt.requests.size)
+        for (bad in listOf("/file/..%2Fnotes.txt", "/file/notes.txt", "/file/")) assertEquals(404, call(bad).statusCode())
+        File(videos, "رحلة 2.mp4").delete()
+        assertEquals(404, call(link).statusCode()); assertEquals(502, call("/api/play", JSONObject().put("item", two).toString()).statusCode())
     }
 
     @Test fun reportsWhenYouTubeRefuses() {
@@ -458,5 +482,5 @@ fun main() {
     val media = Media({ if (slow) Thread.sleep(2200); if (it.startsWith("blocked")) error("Sign in") else yt.info(it) }, { if (slow) Thread.sleep(450); if (it.startsWith("blocked")) error("Sign in"); yt.producer(seconds) }, ::println, { library.quality })
     // DEVTV: a stand-in TV in Developer Mode too, passphrase 7B2F1A.
     val dev = System.getenv("DEVTV")?.let { FakeDevTv(java.nio.file.Files.createTempDirectory("devtv").toFile()) }
-    Server((System.getenv("PORT")?.toInt() ?: 8799).let { if (System.getenv("PICS") != null) listOf(it, it + 1) else listOf(it) }, media, Api(media, library, ::println, null, System.getenv("SHOWS")?.let(::File)).also { if (System.getenv("WATCH") != null) it.watchShows() }, Opening(File(System.getenv("OPENING") ?: "/tmp/wetube-opening")), TvRemote(File(System.getenv("OPENING") ?: "/tmp/wetube-opening", "tv.json"), ::println) { door }, TvApp(File("/tmp/wetube-tvapp-${ProcessHandle.current().pid()}.json"), { emptyList() }, ::println, dev?.sshPort ?: 1, dev?.keyPort ?: 1, dev?.renewAt ?: "http://127.0.0.1:1/"), { listOf("192.168.1.5") }, ::println, System.getenv("PICS")?.let { Pictures(File(it)) }).start(); Thread.currentThread().join()
+    Server((System.getenv("PORT")?.toInt() ?: 8799).let { if (System.getenv("PICS") != null) listOf(it, it + 1) else listOf(it) }, media, Api(media, library, ::println, null, System.getenv("SHOWS")?.let(::File), System.getenv("MINE")?.let { Mine(File(it)) }).also { if (System.getenv("WATCH") != null) it.watchShows() }, Opening(File(System.getenv("OPENING") ?: "/tmp/wetube-opening")), TvRemote(File(System.getenv("OPENING") ?: "/tmp/wetube-opening", "tv.json"), ::println) { door }, TvApp(File("/tmp/wetube-tvapp-${ProcessHandle.current().pid()}.json"), { emptyList() }, ::println, dev?.sshPort ?: 1, dev?.keyPort ?: 1, dev?.renewAt ?: "http://127.0.0.1:1/"), { listOf("192.168.1.5") }, ::println, System.getenv("PICS")?.let { Pictures(File(it)) }).start(); Thread.currentThread().join()
 }

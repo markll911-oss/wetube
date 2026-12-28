@@ -39,6 +39,8 @@ input::placeholder { color: #A9BDBA; }
   <div id="auto" hidden><h2>الفتح مع وندوز</h2>
   <p class="note" id="autosay" role="status"></p>
   <button type="button" class="main" id="autokey"></button></div>
+  <h2>فيديوهاتي</h2>
+  <p class="note">انسخ ملفات الفيديو إلى هذا المجلد، فتظهر في قسم «فيديوهاتي» على التلفاز: <bdi id="videos" dir="ltr"></bdi></p>
   <h2>صوت الافتتاح</h2>
   <p class="note">يعمل مع الشعار عند فتح WeTube على التلفاز. الأفضل ألا يزيد على 10 ثوانٍ.</p>
   <form id="sound"><button type="button" class="main" id="pick">تغيير الصوت</button><button type="button" id="hear">استماع</button><button type="button" id="none" hidden>إعادة الصوت الأصلي</button><input type="file" id="file" accept=".mp3,.m4a,.aac,.wav,.ogg,.opus,.mp4" hidden></form>
@@ -87,6 +89,7 @@ async function poll() {
     $('put').disabled = s.app.step === 'working'; if (s.app.step !== 'none') $('appsay').textContent = s.app.message;
     auto = s.autostart; $('auto').hidden = auto === null || !/^(localhost|127\.)/.test(location.hostname);
     $('autosay').textContent = auto ? 'WeTube يفتح وحده كلما فتحت الكمبيوتر، في نافذة مصغّرة.' : 'WeTube لا يفتح وحده. شغّل WeTube.bat كل مرة.'; $('autokey').textContent = auto ? 'إيقاف' : 'تشغيل';
+    $('videos').textContent = s.videos;
     $('version').textContent = 'النسخة ' + s.version;
     opening = s.opening; $('none').hidden = !s.openingPicked; $('refused').hidden = !s.okRefused;
     if (s.devices.length) $('devices').textContent = s.devices.map(d => (d.tv ? 'التلفاز' : 'هاتف أو جهاز آخر') + ' (\u2066' + d.ip + '\u2069)').join('، ');

@@ -1,9 +1,9 @@
 'use strict';
 // The screens: home, search, live, subscriptions, my lists and settings as tabs; series, channel and list above them.
-const RAIL = [['search', 'البحث', 'Search'], ['mic', 'بحث بالصوت', 'Voice search'], ['home', 'الرئيسية', 'Home'], ['live', 'مباشر', 'Live'], ['subs', 'الاشتراكات', 'Subscriptions'], ['lists', 'قوائمي', 'My lists'], ['phone', 'ريموت الهاتف', 'Phone remote'], ['settings', 'الإعدادات', 'Settings']];
+const RAIL = [['search', 'البحث', 'Search'], ['mic', 'بحث بالصوت', 'Voice search'], ['home', 'الرئيسية', 'Home'], ['live', 'مباشر', 'Live'], ['subs', 'الاشتراكات', 'Subscriptions'], ['lists', 'قوائمي', 'My lists'], ['mine', 'فيديوهاتي', 'My videos'], ['phone', 'ريموت الهاتف', 'Phone remote'], ['settings', 'الإعدادات', 'Settings']];
 /** Opens the search listening to the remote's microphone. */
 const VOICE = {};
-const BUILD = { home, search, live, subs, lists, settings };
+const BUILD = { home, search, live, subs, lists, mine, settings };
 
 /** The logo with the version, in the corner away from the rail. */
 const brand = () => h('div', 'brand corner', Object.assign(h('img'), { src: '/logo.png', alt: '' }), h('div', '', Object.assign(h('div', 'name', 'We', h('b', '', 'Tube')), { dir: 'ltr' }), h('div', 'ver', T('النسخة ', 'Version ') + VERSION)));
@@ -21,6 +21,7 @@ function tab(name, arg) {
 /** The computer puts its version in the names of the page's files. */
 const VERSION = +(document.querySelector('script[src*="screens.js"]').src.match(/v=(\d+)/) || [])[1] || 0;
 const NEWS = [
+  [28, [['قسم «فيديوهاتي»: شغّل ملفات الفيديو الموجودة على كمبيوترك', 'My videos: play the video files on your computer']]],
   [27, [['التنقل أخف في الوضع العادي، والمعاينة باقية مع الصوت', 'Moving is lighter in normal mode; videos still play inside the frame with sound']]],
   [26, [['المعاينة داخل الإطار صارت مع الصوت', 'Videos inside the frame now play with sound'], ['صور أخف يجهزها الكمبيوتر، فيخف التنقل', 'Lighter pictures, made ready by the computer'], ['الوضع الخفيف في الإعدادات إذا كان التلفاز بطيئًا', 'Light mode in Settings, for a slow TV'], ['WeTube يفتح مع وندوز، والكمبيوتر لا ينام أثناء المشاهدة', 'WeTube opens with Windows, and the computer stays awake while you watch']]],
   [25, [['قف على الفيديو فيشتغل داخل الإطار، واضغط OK فيكبر ويكمل', 'Rest on a video and it plays inside the frame; press OK and it grows and goes on'], ['صوت المعاينة وإيقافها من الإعدادات', 'Sound for it, or off, in Settings']]],
@@ -234,6 +235,20 @@ function openList(id) {
     el.append(...rows(p.items.map(v => card(v, p.items, [{ name: T('إزالة من القائمة', 'Remove from the list'), act: () => change('remove', { id, url: v.url }).then(() => { view.again(); enter(view); }) }]))));
   };
   view.again(); show(view);
+}
+
+// ---- My videos: files on the computer ----
+function mine(body) {
+  const page = h('div');
+  body.append(h('div', 'r chips', key('btn', () => fill(), T('تحديث', 'Refresh'))), page);
+  async function fill() {
+    let r;
+    try { r = await api('mine'); } catch (e) { page.replaceChildren(h('p', 'note bad', T('لم تصل الملفات. السبب: ', 'The files did not arrive. Reason: ') + e.message)); return; }
+    const path = h('bdi', '', r.folder); path.dir = 'ltr';
+    page.replaceChildren(h('p', 'note', r.groups.length ? T('المجلد: ', 'Folder: ') : T('لا توجد فيديوهات بعد. انسخ ملفاتك على الكمبيوتر إلى هذا المجلد، ثم اضغط «تحديث»: ', 'No videos yet. On the computer, copy your files to this folder, then press Refresh: '), path));
+    for (const g of r.groups) (g.name ? section(page, g.name) : page).append(...rows(g.items.map(v => card(v, g.items))));
+  }
+  fill();
 }
 
 // ---- Settings ----

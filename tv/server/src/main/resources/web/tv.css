@@ -81,6 +81,7 @@ h2 { font-size: 1.65rem; line-height: 1.4; margin-top: 1.3rem; }
 .card:focus .pic ~ * { transform: translateY(.75rem); }
 .pic { position: relative; display: block; width: 100%; padding-top: 56.25%; border-radius: 1.2rem; overflow: hidden; background: var(--s3); }
 .pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.pic > svg { position: absolute; top: 50%; left: 50%; width: 6rem; height: 6rem; margin: -3rem; color: #6a6a6a; }
 .badge { position: absolute; bottom: .7rem; inset-inline-end: .7rem; background: #000c; color: #fff; border-radius: .4rem; padding: 0 .5rem; font-size: 1.15rem; font-weight: 500; line-height: 1.6; }
 .badge.new { bottom: auto; top: .7rem; background: #CC0000; }
 /* A folder: the edge of more videos behind the first. */

@@ -5,7 +5,9 @@ import com.sun.net.httpserver.HttpServer
 import com.wetube.app.data.YouTubeRepo
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.io.IOException
+import java.io.RandomAccessFile
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.URLDecoder
@@ -110,7 +112,7 @@ class Server(ports: List<Int>, private val media: Media, private val api: Api, p
                 else if (opening.save(x.query()["name"].orEmpty(), data)) x.text(200, "ok") else x.text(400, "not a sound file")
             }
             path == "/api/state" -> x.json(JSONObject().put("number", selection.number).put("url", selection.url).put("search", selection.search)
-                .put("version", VERSION).put("opening", opening.address()).put("openingPicked", opening.picked()).put("okRefused", remote.anyRefused()).put("app", app.state()).put("report", tvReport).put("autostart", startup?.state() ?: JSONObject.NULL).put("addresses", JSONArray(links()))
+                .put("version", VERSION).put("videos", api.mine?.folder?.path ?: "").put("opening", opening.address()).put("openingPicked", opening.picked()).put("okRefused", remote.anyRefused()).put("app", app.state()).put("report", tvReport).put("autostart", startup?.state() ?: JSONObject.NULL).put("addresses", JSONArray(links()))
                 .put("devices", JSONArray(devices.map { (ip, kind) -> JSONObject().put("ip", ip).put("tv", kind == "tv") })))
             path.startsWith("/api/") -> {
                 val o = try { api.answer(path.removePrefix("/api/"), x.query()) { JSONObject(x.body()) } } catch (e: Exception) {
@@ -128,6 +130,7 @@ class Server(ports: List<Int>, private val media: Media, private val api: Api, p
                 if (mpd == null) x.text(404, "no manifest") else x.send(200, "application/dash+xml", mpd.toByteArray())
             }
             path.startsWith("/media/") -> stream(x, path.substringAfterLast('/').substringBefore('.'))
+            path.startsWith("/file/") -> file(x, api.mine?.file(Mine.url(path)))
             path == "/opening-sound" -> opening.read().let { if (it == null) x.text(404, "no sound") else x.part(it.first, it.second) }
             path == "/" -> { remote.prepare(x.remoteAddress.address); x.resource("tv.html") }
             path == "/remote" -> x.resource("remote.html")
@@ -150,6 +153,25 @@ class Server(ports: List<Int>, private val media: Media, private val api: Api, p
             }
             x.sendResponseHeaders(if (range == null) 200 else r.code, if (length > 0) length else 0)
             r.body.byteStream().copyTo(x.responseBody, 64 * 1024)
+        }
+    }
+
+    /** One of the viewer's own videos, whole or from the place asked for. */
+    private fun file(x: HttpExchange, f: File?) {
+        if (f == null) return x.text(404, "no such file")
+        RandomAccessFile(f, "r").use { r ->
+            val size = r.length(); val range = x.requestHeaders.getFirst("Range")?.let { Regex("bytes=(\\d*)-(\\d*)").matchEntire(it) }?.takeIf { it.groupValues[1] + it.groupValues[2] != "" }
+            val a = range?.groupValues?.get(1) ?: "0"; val b = range?.groupValues?.get(2).orEmpty()
+            // "bytes=-500" is the last 500.
+            val from = a.toLongOrNull() ?: maxOf(0, size - b.toLong()); val to = minOf(if (a.isEmpty()) size - 1 else b.toLongOrNull() ?: Long.MAX_VALUE, size - 1)
+            x.responseHeaders["Accept-Ranges"] = "bytes"
+            if (from > to) { x.responseHeaders["Content-Range"] = "bytes */$size"; return x.text(416, "bad range") }
+            x.responseHeaders["Content-Type"] = Mine.type(f)
+            if (range != null) x.responseHeaders["Content-Range"] = "bytes $from-$to/$size"
+            x.sendResponseHeaders(if (range == null) 200 else 206, to - from + 1)
+            r.seek(from)
+            val piece = ByteArray(256 * 1024); var left = to - from + 1
+            while (left > 0) { val n = r.read(piece, 0, minOf(left, piece.size.toLong()).toInt()); if (n < 0) break; x.responseBody.write(piece, 0, n); left -= n }
         }
     }
 
@@ -198,7 +220,7 @@ class Server(ports: List<Int>, private val media: Media, private val api: Api, p
 
     companion object {
         /** What someone watching asks for; the pages also ask for small things by themselves. */
-        private val USE = listOf("/media/", "/hls/", "/mpd/", "/api/play", "/api/search")
+        private val USE = listOf("/media/", "/file/", "/hls/", "/mpd/", "/api/play", "/api/search")
         private val FILES = Regex("((?:src|href)=\"/[a-z0-9-]+\\.(?:js|css|png))\"")
         fun sameSite(origin: String?, host: String?) = origin == null || origin.substringAfter("://") == host
 

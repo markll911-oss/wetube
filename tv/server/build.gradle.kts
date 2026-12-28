@@ -26,4 +26,5 @@ dependencies {
 
 kotlin { jvmToolchain(21) }
 application { mainClass.set("com.wetube.tv.MainKt") }
-tasks.test { useJUnitPlatform() }
+// Java reads Arabic file names only in a UTF-8 locale.
+tasks.test { useJUnitPlatform(); environment("LC_ALL", "C.UTF-8") }

@@ -12,7 +12,7 @@ import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
 
 /** Shown on every page, so it is clear which copy answers. Raise it with each package. */
-const val VERSION = 27
+const val VERSION = 28
 
 private const val PORT = 8787
 
@@ -52,7 +52,7 @@ fun main(args: Array<String>) {
     }
     val library = Library(File(dataFolder(), "library.json"))
     val media = Media(log = log, wanted = { library.quality })
-    val api = Api(media, library, log, File(dataFolder(), "screens.json"), File(dataFolder(), "shows.json"))
+    val api = Api(media, library, log, File(dataFolder(), "screens.json"), File(dataFolder(), "shows.json"), Mine(videosFolder()))
     Thread {
         // Right after Windows starts, the network is often not there yet.
         for (i in 1..60) if (quiet && homeAddresses().isEmpty()) Thread.sleep(1000)
@@ -68,6 +68,9 @@ fun main(args: Array<String>) {
     if (!quiet) openSetup()
     Thread.currentThread().join()
 }
+
+/** On Windows a folder beside the viewer's other videos; elsewhere with WeTube's own files. */
+private fun videosFolder() = if (System.getProperty("os.name").startsWith("Windows")) File(System.getProperty("user.home"), "Videos/WeTube") else File(dataFolder(), "videos")
 
 /** Outside the program's folder, so a new version keeps the lists. */
 private fun dataFolder() = File(System.getenv("APPDATA") ?: System.getProperty("user.home"), "WeTube-TV").apply { mkdirs() }

@@ -18,6 +18,8 @@ Screens: `web/ui.js` (remote, focus, cards), `player.js`, `screens.js`. The JSON
 - Each version: raise `VERSION` in `Main.kt`, add an entry to `NEWS` in `screens.js`, and put the number in the package's folder name and in `WeTube.bat` (title and first line).
 - Raspberry Pi package: `tar --sort=name --owner=0 --group=0 --numeric-owner -czf releases/wetube-tv-<version>.tar.gz lib` from `build/install/wetube-tv`,
   then its version, name and sha256 in `tv/version.json`, in the same merge. Every Raspberry Pi installs what `main` names within minutes (`tv/update.sh`).
+- My videos: `Mine.kt` lists the files in `Videos\WeTube` (Windows) or `videos` in the data folder (elsewhere) and `Server` sends them unchanged,
+  so what plays depends on the TV (LG's "AV Format on webOS TV 22"). `MINE=<folder>` with `ServerTestKt` tries it.
 - `search.js`: own keyboard; speech comes only through a focused text box, which the TV fills (`talk`).
 - Speed on the TV: `.view` must stay its own layer and nothing may slide, fade or blur while moving about. Sliding over the page's gradient cost about 265 ms of drawing a press on a slowed Chromium 87; a jump costs about 4.
 

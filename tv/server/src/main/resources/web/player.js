@@ -283,7 +283,8 @@ class Player {
     this.broken = true; this.view.el.classList.remove('loading');
     // The address and headers of a refused piece are for the log; the viewer sees what happened and what to do.
     const code = e && e.code === 1001 && ((e.data || []).join(' ').match(/HTTP (\d+)/) || [])[1];
-    this.mid.textContent = code ? T('رفض يوتيوب هذا الفيديو الآن (' + code + '). اضغط OK للمحاولة مرة أخرى.', 'YouTube refused this video just now (' + code + '). Press OK to try again.') : T('لم يعمل الفيديو. السبب: ', 'The video did not play. Reason: ') + reason(e);
+    const unread = own(this.item) && e && (e.code === 3 || e.code === 4) && !e.category;
+    this.mid.textContent = unread ? T('التلفاز لا يدعم صيغة هذا الملف. الأضمن MP4 بترميز H.264 وصوت AAC.', 'The TV does not support this file’s format. MP4 with H.264 and AAC is the safest.') : code ? T('رفض يوتيوب هذا الفيديو الآن (' + code + '). اضغط OK للمحاولة مرة أخرى.', 'YouTube refused this video just now (' + code + '). Press OK to try again.') : T('لم يعمل الفيديو. السبب: ', 'The video did not play. Reason: ') + reason(e);
     report('توقف التشغيل · ' + (this.mode || '') + ' · ' + this.item.url + ' · ' + reason(e));
     this.wake();
   }
