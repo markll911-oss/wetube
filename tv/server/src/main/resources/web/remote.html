@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0B1617">
+<title>ريموت WeTube</title>
+<link rel="icon" href="/logo.png">
+<link rel="stylesheet" href="/style.css">
+<style>
+html, body { height: 100%; }
+body { background: #0B1617; display: flex; flex-direction: column; gap: 18px; padding: 16px 20px calc(18px + env(safe-area-inset-bottom)); max-width: 480px; margin: 0 auto; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.brand { font-size: 22px; }
+form { display: flex; gap: 8px; }
+input { flex: 1; min-width: 0; font: inherit; font-size: 17px; color: inherit; background: #122324; border: 1px solid #5B7775; border-radius: 12px; padding: 10px 14px; user-select: text; -webkit-user-select: text; }
+input::placeholder { color: #A9BDBA; }
+button { min-height: 56px; border-radius: 16px; display: flex; align-items: center; justify-content: center; font-size: 16px; padding: 0 16px; -webkit-tap-highlight-color: transparent; }
+button:active { background: #F2A72B; color: #0E1B1C; }
+svg { width: 30px; height: 30px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+#pad { flex: 1; display: grid; direction: ltr; grid-template: repeat(3, 1fr) / repeat(3, 1fr); gap: 8px; min-height: 270px; max-height: 400px; }
+#pad button { min-height: 0; }
+#pad [data-b=ok] { background: #F3E9D6; color: #0E1B1C; font-size: 24px; border-radius: 50%; }
+.row { display: grid; direction: ltr; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+#say { min-height: 1.6em; color: #FFB59C; text-align: center; font-size: 15px; }
+</style>
+</head>
+<body>
+<div class="brand"><img src="/logo.png" alt=""><span dir="ltr">We<b>Tube</b></span></div>
+<form id="f"><input id="q" aria-label="كلمات البحث أو رابط فيديو" placeholder="ابحث، أو الصق رابط فيديو" dir="auto" autocomplete="off" enterkeyhint="search"><button class="main">بحث</button></form>
+<button id="mic"><svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>&nbsp; ابحث بصوتك</button>
+<div id="pad">
+  <i></i><button data-b="up" aria-label="فوق"><svg viewBox="0 0 24 24"><path d="M5 15l7-7 7 7"/></svg></button><i></i>
+  <button data-b="left" aria-label="يسار"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><button data-b="ok">OK</button><button data-b="right" aria-label="يمين"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+  <i></i><button data-b="down" aria-label="تحت"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></button><i></i>
+</div>
+<div class="row"><button data-b="back">رجوع</button><button data-b="home">الرئيسية</button><button data-b="search">البحث</button></div>
+<div class="row"><button data-b="rewind" aria-label="رجوع 10 ثوانٍ"><svg viewBox="0 0 24 24"><path d="M12 6l-7 6 7 6zM20 6l-7 6 7 6z"/></svg></button><button data-b="play" aria-label="تشغيل أو إيقاف"><svg viewBox="0 0 24 24"><path d="M4 5l9 7-9 7zM17 5v14M21 5v14"/></svg></button><button data-b="forward" aria-label="تقديم 10 ثوانٍ"><svg viewBox="0 0 24 24"><path d="M5 6l7 6-7 6zM13 6l7 6-7 6z"/></svg></button><button data-b="next" aria-label="التالي"><svg viewBox="0 0 24 24"><path d="M5 5l10 7-10 7zM19 5v14"/></svg></button></div>
+<p id="say" role="status"></p>
+<script>
+const say = t => document.getElementById('say').textContent = t;
+let line = Promise.resolve();
+/** One after another, so quick presses keep their order. */
+const press = b => line = line.then(async () => {
+  try { const r = await (await fetch('/api/button', { method: 'POST', body: b })).json(); say(r.heard ? '' : 'افتح WeTube على التلفاز أولًا.'); }
+  catch (e) { say('لا يوجد اتصال بالكمبيوتر. تأكد أن WeTube مفتوح عليه.'); }
+});
+const REPEATS = ['up', 'down', 'left', 'right', 'rewind', 'forward'];
+for (const b of document.querySelectorAll('[data-b]')) {
+  const name = b.dataset.b; let timer = 0, held = false;
+  const stop = () => { clearTimeout(timer); clearInterval(timer); };
+  b.onpointerdown = e => {
+    b.setPointerCapture(e.pointerId); held = false; stop();
+    if (navigator.vibrate) navigator.vibrate(12);
+    if (REPEATS.includes(name)) { press(name); timer = setTimeout(() => { timer = setInterval(() => press(name), 170); }, 450); }
+    else if (name === 'ok') timer = setTimeout(() => { held = true; press('hold'); }, 600);
+  };
+  b.onpointerup = () => { stop(); if (!REPEATS.includes(name) && !held) press(name); };
+  b.onpointercancel = stop;
+  b.oncontextmenu = e => e.preventDefault();
+}
+// A page on the home network may not use the phone's microphone, but the phone's own keyboard may.
+document.getElementById('mic').onclick = () => { document.getElementById('q').focus(); say('اضغط علامة المايك في لوحة مفاتيح الهاتف، تكلّم، ثم «بحث».'); };
+document.getElementById('f').onsubmit = async e => {
+  e.preventDefault();
+  const q = document.getElementById('q'), text = q.value.trim();
+  if (!text) return;
+  q.blur();
+  try { const r = await fetch('/api/select', { method: 'POST', body: text }); say(r.ok ? '' : 'هذا الرابط ليس من يوتيوب.'); if (r.ok) q.value = ''; }
+  catch (e) { say('لا يوجد اتصال بالكمبيوتر. تأكد أن WeTube مفتوح عليه.'); }
+};
+</script>
+</body>
+</html>

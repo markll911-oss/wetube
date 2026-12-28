@@ -18,7 +18,7 @@ jobs:
       - name: Install
         run: |
           uname -m
-          mkdir -p ~/s/data && cp tv/* ~/s/ && jq -r .version tv/version.json > ~/s/VERSION
+          mkdir -p ~/s/data && cp tv/*.sh tv/version.json ~/s/ && jq -r .version tv/version.json > ~/s/VERSION
           cp "releases/$(jq -r .file tv/version.json)" p.tgz && echo "$(jq -r .sha256 tv/version.json)  p.tgz" | sha256sum -c
           tar -xzf p.tgz -C ~/s && echo '{"marker":1}' > ~/s/data/library.json
           bash ~/s/install.sh
