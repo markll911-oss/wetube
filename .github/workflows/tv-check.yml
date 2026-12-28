@@ -1,0 +1,60 @@
+name: Check TV server
+# Installs the TV server on a 64-bit ARM machine (as a Raspberry Pi is) and tries its updater.
+on:
+  workflow_dispatch:
+  push:
+    paths: ['tv/**', '.github/workflows/tv-check.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    env:
+      WETUBE_BRANCH: ${{ github.ref_name }}
+      WETUBE_WATCH: '3'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install
+        run: |
+          uname -m
+          mkdir -p ~/s/data && cp tv/* ~/s/ && jq -r .version tv/version.json > ~/s/VERSION
+          cp "releases/$(jq -r .file tv/version.json)" p.tgz && echo "$(jq -r .sha256 tv/version.json)  p.tgz" | sha256sum -c
+          tar -xzf p.tgz -C ~/s && echo '{"marker":1}' > ~/s/data/library.json
+          bash ~/s/install.sh
+          systemctl is-active wetube wetube-update.timer
+          sudo grep -q marker /var/lib/wetube/WeTube-TV/library.json
+          sudo cat /opt/wetube/wetube-log.txt; ls -l /opt/wetube
+          sudo systemctl stop wetube-update.timer wetube-update.service
+      - name: Nothing new, nothing happens
+        run: |
+          P=$(systemctl show wetube -p MainPID --value); sudo -E /opt/wetube/update.sh
+          [ "$P" = "$(systemctl show wetube -p MainPID --value)" ]
+      - name: An older one waits while the TV plays, then updates
+        run: |
+          echo 1 | sudo tee /opt/wetube/VERSION
+          echo "2026-01-01T00:00:00 tv: playing" | sudo tee -a /opt/wetube/wetube-log.txt
+          sudo -E /opt/wetube/update.sh | tee o; grep -q "in use" o; [ "$(cat /opt/wetube/VERSION)" = 1 ]
+          for i in 1 2 3; do echo "2026-01-01T00:00:00 quiet" | sudo tee -a /opt/wetube/wetube-log.txt; done
+          sudo -E /opt/wetube/update.sh
+          [ "$(cat /opt/wetube/VERSION)" = "$(jq -r .version tv/version.json)" ]
+          curl -fs -o /dev/null localhost:8787; sudo grep -q marker /var/lib/wetube/WeTube-TV/library.json; ls /opt/wetube
+      - name: One that doesn't start is taken back
+        run: |
+          mkdir -p f/lib && echo broken > f/lib/wetube-tv.jar && tar -C f -czf /tmp/bad.tgz lib
+          mkdir -p /tmp/bin && REAL=$(command -v curl) && cat > /tmp/bin/curl <<X
+          #!/bin/bash
+          case "\$*" in
+            *api.github.com*) echo '{"version": 999, "file": "wetube-tv-999.tar.gz", "sha256": "$(sha256sum /tmp/bad.tgz | cut -d' ' -f1)"}';;
+            *wetube-tv-999*) while [ "\$1" != -o ]; do shift; done; cp /tmp/bad.tgz "\$2";;
+            *) exec $REAL "\$@";;
+          esac
+          X
+          chmod +x /tmp/bin/curl
+          ! sudo env PATH="/tmp/bin:$PATH" WETUBE_WATCH=3 /opt/wetube/update.sh
+          curl -fs -o /dev/null --retry 10 --retry-connrefused --retry-delay 2 localhost:8787
+          [ "$(cat /opt/wetube/VERSION)" = "$(jq -r .version tv/version.json)" ]
+          sudo env PATH="/tmp/bin:$PATH" WETUBE_WATCH=3 /opt/wetube/update.sh   # not tried twice
+          systemctl is-active wetube
+      - if: always()
+        run: journalctl -u wetube -u wetube-update --no-pager | tail -40; free -m
