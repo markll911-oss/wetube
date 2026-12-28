@@ -172,10 +172,12 @@ fun DownloadsScreen(actions: VideoActions, onPlayList: (List<VideoItem>, Int, Bo
             }
         }
         item {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionTitle(t("الملفات المحفوظة", "Saved files"), Modifier.weight(1f))
-                listOf(t("الكل", "All"), t("صوت", "Audio"), t("فيديو", "Video")).forEachIndexed { i, s ->
-                    if (filter == i) Button(onClick = { filter = i }) { Text(s) } else OutlinedButton(onClick = { filter = i }) { Text(s) }
+            Column(Modifier.padding(bottom = 8.dp)) {
+                SectionTitle(t("الملفات المحفوظة", "Saved files"))
+                Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(t("الكل", "All"), t("صوت", "Audio"), t("فيديو", "Video")).forEachIndexed { i, s ->
+                        TopicPill(s, filter == i) { filter = i }
+                    }
                 }
             }
         }
@@ -232,7 +234,7 @@ fun PlaylistsScreen(onSettings: () -> Unit = {}, onOpen: (String) -> Unit) {
     LazyVerticalGrid(GridCells.Adaptive(240.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp)) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SectionTitle(t("قوائم التشغيل", "Playlists"), Modifier.weight(1f))
+                Text(t("قوائمي", "Playlists"), fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(horizontal = 4.dp))
                 Button(onClick = { creating = true }) { Icon(Icons.Default.Add, null); Text(t(" قائمة جديدة", " New playlist")) }
                 GearButton(onSettings)
             }
@@ -260,12 +262,12 @@ fun PlaylistsScreen(onSettings: () -> Unit = {}, onOpen: (String) -> Unit) {
 fun PlaylistCard(p: com.wetube.app.data.Playlist, series: Boolean, onClick: () -> Unit) {
             Card(
                 Modifier.padding(6.dp).fillMaxWidth().clickable(onClick = onClick),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
             ) {
                 Column {
-                    Thumb(p.items.firstOrNull()?.thumbnail, -1, Modifier.fillMaxWidth())
-                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Thumb(p.items.firstOrNull()?.thumbnail, -1, Modifier.padding(8.dp).fillMaxWidth())
+                    Row(Modifier.padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(if (series) Icons.Default.Movie else Icons.AutoMirrored.Filled.QueueMusic, null, tint = MaterialTheme.colorScheme.primary)
                         Column(Modifier.padding(start = 10.dp)) {
                             Text(p.name, fontWeight = FontWeight.Bold, maxLines = 1)

@@ -187,7 +187,7 @@ fun ChannelScreen(url: String, actions: VideoActions, onBack: () -> Unit, onOpen
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (!embedded || openList != null || searching)
                 IconButton(onClick = { if (openList != null) openList = null else if (searching) { searching = false; query = "" } else onBack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, t("رجوع", "Back")) }
-            if (searching) OutlinedTextField(query, { query = it; tab = 1 }, singleLine = true, shape = RoundedCornerShape(10.dp),
+            if (searching) OutlinedTextField(query, { query = it; tab = 1 }, singleLine = true, shape = RoundedCornerShape(50),
                 placeholder = { Text(t("ابحث في القناة", "Search this channel")) }, modifier = Modifier.weight(1f).height(52.dp),
                 trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Default.Clear, null) } })
             else Text(openList?.name ?: p?.channel?.name ?: "", fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -262,7 +262,7 @@ fun ChannelScreen(url: String, actions: VideoActions, onBack: () -> Unit, onOpen
                 0 -> {
                     // Newest video, big, at the top.
                     videos.firstOrNull()?.let { v -> item(key = "featured") {
-                        FeedCard(v, { onOpen(v) }, actions, edgeToEdge = true)
+                        FeedCard(v, { onOpen(v) }, actions)
                     } }
                     val pls = playlists
                     if (!pls.isNullOrEmpty()) {
@@ -299,9 +299,9 @@ fun ChannelScreen(url: String, actions: VideoActions, onBack: () -> Unit, onOpen
                     val pls = playlists
                     if (!pls.isNullOrEmpty()) items(pls, key = { "pp" + it.url }) { pl ->
                         Row(Modifier.fillMaxWidth().clickable { openList = pl }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.width(160.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+                            Box(Modifier.width(160.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(ThumbRadius)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
                                 AsyncImage(pl.thumbnail, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                                if (pl.count > 0) Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).background(Color(0xCC000000), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp)) {
+                                if (pl.count > 0) Box(Modifier.align(Alignment.BottomEnd).padding(8.dp).background(Color(0xCC000000), RoundedCornerShape(7.dp)).padding(horizontal = 6.dp, vertical = 2.dp)) {
                                     Text(t("${pl.count} فيديو", "${pl.count} videos"), color = Color.White, fontSize = 12.sp)
                                 }
                             }
@@ -314,9 +314,9 @@ fun ChannelScreen(url: String, actions: VideoActions, onBack: () -> Unit, onOpen
                     if (pls.isNullOrEmpty()) items(series, key = { "s" + it.first }) { (name, eps) ->
                         Row(Modifier.fillMaxWidth().clickable { onOpenSeries(eps.first()) }.padding(horizontal = 16.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.width(160.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+                            Box(Modifier.width(160.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(ThumbRadius)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
                                 AsyncImage(eps.last().thumbnail, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                                Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).background(Color(0xCC000000), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 2.dp)) {
+                                Box(Modifier.align(Alignment.BottomEnd).padding(8.dp).background(Color(0xCC000000), RoundedCornerShape(7.dp)).padding(horizontal = 6.dp, vertical = 2.dp)) {
                                     Text(t("${eps.size} حلقة", "${eps.size} eps"), color = Color.White, fontSize = 12.sp)
                                 }
                             }
@@ -355,7 +355,7 @@ private fun SeriesSection(name: String, eps: List<VideoItem>, actions: VideoActi
 @Composable
 fun CompactVideoRow(item: VideoItem, onClick: () -> Unit, actions: VideoActions?) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.Top) {
-        Box(Modifier.weight(0.45f).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+        Box(Modifier.weight(0.45f).aspectRatio(16f / 9f).clip(RoundedCornerShape(ThumbRadius)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
             if (item.thumbnail != null) AsyncImage(item.thumbnail, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             val d = formatDuration(item.durationSec)
             if (d.isEmpty() && !item.isLocal) Row(Modifier.align(Alignment.BottomEnd).padding(6.dp).background(Color(0xFFCC0000), RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 1.dp),
@@ -365,7 +365,7 @@ fun CompactVideoRow(item: VideoItem, onClick: () -> Unit, actions: VideoActions?
             }
             if (d.isNotEmpty()) Text(d, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium,
                 fontFamily = androidx.compose.ui.text.font.FontFamily.Default,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).background(Color(0xCC000000), RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
+                modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).background(Color(0xCC000000), RoundedCornerShape(7.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
             val progressMap by LibraryStore.progress.collectAsState()
             val w = progressMap[item.key]
             if (w != null && w > 0f) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(w).height(3.dp).background(MaterialTheme.colorScheme.primary))
@@ -383,7 +383,7 @@ fun CompactVideoRow(item: VideoItem, onClick: () -> Unit, actions: VideoActions?
 @Composable
 private fun CompactSkeleton() {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Box(Modifier.weight(0.45f).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest))
+        Box(Modifier.weight(0.45f).aspectRatio(16f / 9f).clip(RoundedCornerShape(ThumbRadius)).background(MaterialTheme.colorScheme.surfaceContainerHighest))
         Column(Modifier.weight(0.55f).padding(start = 12.dp)) {
             Box(Modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest))
             Box(Modifier.padding(top = 8.dp).fillMaxWidth(0.6f).height(12.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest))

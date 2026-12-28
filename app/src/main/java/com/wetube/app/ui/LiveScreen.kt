@@ -73,6 +73,6 @@ private fun androidx.compose.foundation.lazy.grid.LazyGridScope.section(
             EmptyHint(if (live) t("ما فيه بث مباشر الحين، جرّب «تحديث».", "Nothing live right now, try Refresh.")
                 else t("ما قدرنا نجيب الفيديوهات الحين، جرّب «تحديث».", "Couldn't load videos right now, try Refresh."), icon = Icons.Default.LiveTv)
         }
-        else -> items(list, key = { title + it.url }) { v -> FeedCard(v, { onOpen(v) }, actions, edgeToEdge = phone) }
+        else -> items(list, key = { title + it.url }) { v -> FeedCard(v, { onOpen(v) }, actions) }
     }
 }

@@ -1,7 +1,7 @@
 {
-  "version": "7.9",
-  "versionCode": 70,
+  "version": "8.1",
+  "versionCode": 72,
   "apk": "https://raw.githubusercontent.com/markll911-oss/wetube/main/releases/WeTube.apk",
-  "notes": "إذا حذفت فيديو محمّل من جهازك، صار يشتغل من الإنترنت تلقائياً من نفس المكان اللي وقفت عنده، بدل رسالة الخطأ. ونفس الشي للأغاني.",
-  "notes_en": "If you deleted a downloaded video from your device, it now plays from the internet, from where you left off, instead of showing an error. Songs too."
+  "notes": "شكل جديد: بطاقات كبيرة للفيديوهات الرائجة في الرئيسية، وأقسام على شكل أزرار، وشريط تنقل عائم، وزوايا أنعم. وصار أول العناوين الإنجليزية الطويلة ما ينقص في الواجهة العربية.",
+  "notes_en": "New look: big cards for trending videos on the home page, topic buttons, a floating tab bar and softer corners. Long English titles no longer lose their first letters in the Arabic interface."
 }
