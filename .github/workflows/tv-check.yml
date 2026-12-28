@@ -25,7 +25,7 @@ jobs:
           systemctl is-active wetube wetube-update.timer
           sudo grep -q marker /var/lib/wetube/WeTube-TV/library.json
           sudo cat /opt/wetube/wetube-log.txt; ls -l /opt/wetube
-          sudo systemctl stop wetube-update.timer
+          sudo systemctl stop wetube-update.timer wetube-update.service
       - name: Nothing new, nothing happens
         run: |
           P=$(systemctl show wetube -p MainPID --value); sudo -E /opt/wetube/update.sh
