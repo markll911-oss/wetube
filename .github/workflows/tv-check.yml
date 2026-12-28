@@ -19,7 +19,7 @@ jobs:
         run: |
           uname -m
           mkdir -p ~/s/data && cp tv/* ~/s/ && jq -r .version tv/version.json > ~/s/VERSION
-          curl -fsSL -o p.tgz "$(jq -r .url tv/version.json)" && echo "$(jq -r .sha256 tv/version.json)  p.tgz" | sha256sum -c
+          cp "releases/$(jq -r .file tv/version.json)" p.tgz && echo "$(jq -r .sha256 tv/version.json)  p.tgz" | sha256sum -c
           tar -xzf p.tgz -C ~/s && echo '{"marker":1}' > ~/s/data/library.json
           bash ~/s/install.sh
           systemctl is-active wetube wetube-update.timer
@@ -45,8 +45,8 @@ jobs:
           mkdir -p /tmp/bin && REAL=$(command -v curl) && cat > /tmp/bin/curl <<X
           #!/bin/bash
           case "\$*" in
-            *api.github.com*) echo '{"version": 999, "url": "https://github.com/markll911-oss/wetube/releases/download/x/bad.tgz", "sha256": "$(sha256sum /tmp/bad.tgz | cut -d' ' -f1)"}';;
-            *bad.tgz*) while [ "\$1" != -o ]; do shift; done; cp /tmp/bad.tgz "\$2";;
+            *api.github.com*) echo '{"version": 999, "file": "wetube-tv-999.tar.gz", "sha256": "$(sha256sum /tmp/bad.tgz | cut -d' ' -f1)"}';;
+            *wetube-tv-999*) while [ "\$1" != -o ]; do shift; done; cp /tmp/bad.tgz "\$2";;
             *) exec $REAL "\$@";;
           esac
           X

@@ -24,9 +24,9 @@ if [ ! -d "$app/lib" ] && [ -d "$app/lib.old" ]; then mv "$app/lib.old" "$app/li
 # The API answers at once; the plain address may be some minutes behind.
 info="$(curl -fsS --max-time 20 -H 'Accept: application/vnd.github.raw+json' "https://api.github.com/repos/$repo/contents/tv/version.json?ref=$branch" 2>/dev/null \
   || curl -fsS --max-time 20 "https://raw.githubusercontent.com/$repo/$branch/tv/version.json" 2>/dev/null)" || exit 0
-new="$(field version)"; url="$(field url)"; sum="$(field sha256)"
+new="$(field version)"; name="$(field file)"; sum="$(field sha256)"
 have="$(cat "$app/VERSION")"
-[[ "$new" =~ ^[0-9]+$ && "$sum" =~ ^[0-9a-f]{64}$ && "$url" == "https://github.com/$repo/releases/download/"* ]] || { echo "version.json is not readable"; exit 1; }
+[[ "$new" =~ ^[0-9]+$ && "$sum" =~ ^[0-9a-f]{64}$ && "$name" =~ ^wetube-tv-[0-9]+\.tar\.gz$ ]] || { echo "version.json is not readable"; exit 1; }
 [ "$new" -gt "$have" ] || exit 0
 [ "$(cat "$app/skip" 2>/dev/null || true)" != "$sum" ] || exit 0
 
@@ -35,7 +35,7 @@ file="$app/new-$sum.tar.gz"
 if [ ! -f "$file" ]; then
   rm -f "$app"/new-*
   echo "Fetching version $new"
-  curl -fsSL --max-time 900 -o "$file.part" "$url"
+  curl -fsSL --max-time 900 -o "$file.part" "https://raw.githubusercontent.com/$repo/$branch/releases/$name"
   sha256sum -c --quiet <<<"$sum  $file.part" || { rm -f "$file.part"; echo "The download is damaged; trying again later."; exit 1; }
   mv "$file.part" "$file"
 fi
