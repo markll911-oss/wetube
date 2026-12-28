@@ -1,0 +1,248 @@
+@font-face { font-family: Roboto; font-weight: 400; font-display: swap; src: url(/roboto-400.woff2) format('woff2'); }
+@font-face { font-family: Roboto; font-weight: 400; font-display: swap; src: url(/roboto-ext-400.woff2) format('woff2'); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+20A0-20C0,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family: 'Noto Arabic'; font-weight: 400; font-display: swap; src: url(/arabic-400.woff2) format('woff2'); unicode-range: U+0600-06FF,U+0750-077F,U+0870-08FF,U+FB50-FDFF,U+FE70-FEFC,U+200C-200E; }
+@font-face { font-family: Roboto; font-weight: 500; font-display: swap; src: url(/roboto-500.woff2) format('woff2'); }
+@font-face { font-family: Roboto; font-weight: 500; font-display: swap; src: url(/roboto-ext-500.woff2) format('woff2'); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+20A0-20C0,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family: 'Noto Arabic'; font-weight: 500; font-display: swap; src: url(/arabic-500.woff2) format('woff2'); unicode-range: U+0600-06FF,U+0750-077F,U+0870-08FF,U+FB50-FDFF,U+FE70-FEFC,U+200C-200E; }
+@font-face { font-family: Roboto; font-weight: 700; font-display: swap; src: url(/roboto-700.woff2) format('woff2'); }
+@font-face { font-family: Roboto; font-weight: 700; font-display: swap; src: url(/roboto-ext-700.woff2) format('woff2'); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+20A0-20C0,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family: 'Noto Arabic'; font-weight: 700; font-display: swap; src: url(/arabic-700.woff2) format('woff2'); unicode-range: U+0600-06FF,U+0750-077F,U+0870-08FF,U+FB50-FDFF,U+FE70-FEFC,U+200C-200E; }
+
+/* Sized for a 1920×1080 TV page: 1rem is a hundredth of the width.
+   The looks follow YouTube's app for TVs: neutral greys, a rail of icons at the side, large tiles, white for what has the focus.
+   Nothing slides, fades or blurs while moving about: each of those makes a TV draw the whole screen many times. */
+:root { --accent: #FF0033; --mist: #AAAAAA; --bg: #0F0F0F; --s1: #1F1F1F; --s2: #212121; --s3: #272727; --lit: #F1F1F1; --edge: 5rem; --rail: 6.6rem; }
+html { font-size: 1vw; }
+html, body, #views { height: 100%; overflow: hidden; }
+body { font: 400 1.35rem/1.4 Roboto, 'Noto Arabic', sans-serif; background: var(--bg); color: var(--lit); }
+/* A layer of its own: moving it does not draw it again, and what a screen lifts stays under the dialog above it. */
+.view, .page, .rail { will-change: transform; }
+.view, .page { position: absolute; inset: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; padding: 2.4rem 0 6rem; }
+.view::-webkit-scrollbar, .page::-webkit-scrollbar, .strip::-webkit-scrollbar, .box::-webkit-scrollbar { display: none; }
+.view { background: var(--bg); }
+.view.under { display: none; } /* a TV has little memory for pictures nobody sees */
+.view.tabbed { padding: 0; overflow: hidden; }
+.page { --edge: 2.4rem; inset-inline-start: var(--rail); }
+
+.f { font: inherit; color: inherit; text-align: start; cursor: pointer; border: 0; outline: none; }
+/* Drawn as a shadow: the outline of a TV's older browser does not follow round corners. */
+.f:focus, .field:focus-within { box-shadow: 0 0 0 .22rem var(--bg), 0 0 0 .44rem #fff; }
+
+/* The rail: icons only, with their names while the focus is on it. */
+.rail { position: absolute; z-index: 3; top: 0; bottom: 0; inset-inline-start: 0; width: var(--rail); overflow: hidden; background: var(--bg); padding: 2.4rem 1rem; display: flex; flex-direction: column; gap: .5rem; }
+.rail:focus-within { width: 23rem; background: #181818; }
+.tab { flex: none; width: 4.6rem; height: 4.2rem; display: flex; align-items: center; gap: 1.6rem; overflow: hidden; background: transparent; border-radius: 1rem; padding: 0 1.3rem; font-size: 1.45rem; font-weight: 500; white-space: nowrap; }
+.rail:focus-within .tab { width: 21rem; }
+.tab svg { flex: none; width: 2rem; height: 2rem; }
+.tab.on { background: var(--s3); }
+.tab.on.home path, .tab.on.subs path { fill: currentColor; }
+.tab:focus { background: var(--lit); color: var(--bg); box-shadow: none; }
+.tab.settings { margin-top: auto; }
+
+.brand { font-size: 1.7rem; font-weight: 700; letter-spacing: -.02em; }
+.brand img { width: 2.3rem; height: 2.3rem; }
+.brand b { color: inherit; font-weight: 700; }
+.brand .name { line-height: 1.15; margin: 0; padding: 0; display: block; font-weight: 700; overflow: visible; }
+.ver { font-size: 1rem; line-height: 1.2; font-weight: 400; letter-spacing: 0; color: var(--mist); white-space: nowrap; }
+.corner { position: absolute; top: 2.3rem; inset-inline-end: 3rem; }
+.mast { padding: 0 var(--edge) 1rem; min-height: 4.4rem; }
+.mast h1 { padding: 0; }
+
+h1, h2 { font-weight: 700; padding: 0 var(--edge); }
+h1 { font-size: 2.3rem; line-height: 1.4; }
+h2 { font-size: 1.65rem; line-height: 1.4; margin-top: 1.3rem; }
+.note { color: var(--mist); padding: .3rem var(--edge); max-width: 80rem; }
+.note.bad { color: #FF8983; }
+
+.chip, .btn { background: var(--s3); font-weight: 500; white-space: nowrap; }
+.chip { border-radius: .8rem; padding: .6rem 1.3rem; font-size: 1.3rem; }
+.btn { border-radius: 3rem; padding: .7rem 1.9rem; font-size: 1.4rem; }
+.btn.main { background: #3F3F3F; }
+.chip.on { background: var(--lit); color: var(--bg); }
+.chip:focus, .btn:focus { background: #fff; color: var(--bg); }
+.chips { display: flex; gap: 1rem; padding: .5rem var(--edge) 1rem; overflow: hidden; }
+.corner + .chips { padding-inline-end: 16rem; }
+
+/* Three videos in a row, and the beginning of a fourth where a row slides. */
+.strip, .three { gap: 1.8rem; padding: .9rem var(--edge) 1rem; }
+/* Room above for the glow, which a scrolling row would cut. */
+.strip { display: flex; align-items: flex-start; overflow-x: auto; scrollbar-width: none; padding-top: 2.7rem; padding-bottom: 1.6rem; margin-top: -1rem; margin-bottom: -.6rem; }
+.strip > * { flex: none; }
+.three { padding-top: 1.7rem; display: grid; grid-template-columns: repeat(3, 1fr); align-items: start; }
+.card { display: block; width: 26.6rem; background: none; border-radius: 1.2rem; padding: 0; scroll-margin: 9rem var(--edge) 2rem; }
+.going .card { scroll-margin-top: 13rem; }
+.three .card { width: 100%; min-width: 0; }
+.card:focus { box-shadow: none; }
+/* The tile in hand: larger, with a white neon glow, which is a picture as live blur is slow on the TV. In one step, with no sliding: the TV then draws it once. */
+.card:focus { position: relative; z-index: 1; }
+.card:focus .pic { transform: scale(1.06); box-shadow: 0 0 0 .2rem var(--bg), 0 0 0 .5rem #fff; }
+/* The TV's browser draws a picture as a border only where there is a border, so it has an element of its own, sized like the enlarged picture. It comes once the remote rests: drawing it on every step made moving slow. */
+.card.rest:focus::before { content: ''; position: absolute; top: 0; margin-top: calc(-1.6875% - 2.4rem); left: calc(-3% - 2.4rem); right: calc(-3% - 2.4rem); box-sizing: content-box; padding-top: calc(59.625% - 2.8rem); border: 3.8rem solid transparent; border-image: url(/glow.png) 76 stretch; }
+.card:focus .pic ~ * { transform: translateY(.75rem); }
+.pic { position: relative; display: block; width: 100%; padding-top: 56.25%; border-radius: 1.2rem; overflow: hidden; background: var(--s3); }
+.pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.badge { position: absolute; bottom: .7rem; inset-inline-end: .7rem; background: #000c; color: #fff; border-radius: .4rem; padding: 0 .5rem; font-size: 1.15rem; font-weight: 500; line-height: 1.6; }
+.badge.new { bottom: auto; top: .7rem; background: #CC0000; }
+/* A folder: the edge of more videos behind the first. */
+.folder { position: relative; }
+.folder::after { content: ''; position: absolute; top: -.6rem; left: 5%; right: 5%; height: .4rem; border-radius: .6rem .6rem 0 0; background: #6a6a6a; }
+.folder:focus::after { display: none; }
+.badge.live { background: #CC0000; }
+.badge.ep { bottom: auto; top: .7rem; inset-inline: .7rem auto; }
+.seen { position: absolute; left: 0; bottom: 0; height: .4rem; background: var(--accent); }
+.name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 1.5rem; font-weight: 500; line-height: 1.35; margin-top: .9rem; padding: 0 .2rem; }
+.sub { display: block; color: var(--mist); font-size: 1.2rem; line-height: 1.45; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 .2rem; }
+.name + .sub { margin-top: .3rem; }
+.person { width: 11.5rem; text-align: center; background: none; border-radius: 1.2rem; padding: .7rem .4rem; font-size: 1.25rem; font-weight: 500; }
+.person:focus { background: var(--s3); box-shadow: none; }
+.person:focus .face { box-shadow: 0 0 0 .2rem var(--s3), 0 0 0 .5rem #fff; }
+.person img, .face { width: 8rem; height: 8rem; border-radius: 50%; object-fit: cover; background: var(--s3); display: block; margin: 0 auto .7rem; }
+.person span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.head { display: flex; align-items: center; gap: 1.8rem; padding: 0 var(--edge) 1rem; }
+.head h1, .head .note { padding: 0; }
+.head h1 { font-size: 2.8rem; line-height: 1.3; }
+.head .face { margin: 0; width: 9rem; height: 9rem; }
+.head .btn { margin-inline-start: auto; }
+.head .btn + .btn { margin-inline-start: 0; }
+
+.field { display: flex; align-items: center; gap: 1rem; background: var(--s1); border-radius: 3rem; padding: .8rem 1.8rem; margin: .4rem var(--edge); width: 60rem; }
+.field input { flex: 1; min-width: 0; font: inherit; font-size: 1.6rem; color: inherit; background: none; border: 0; outline: none; }
+.field input::placeholder { color: var(--mist); opacity: 1; }
+.field svg { width: 1.8rem; height: 1.8rem; }
+
+/* Choices stand in a panel at the side; the wide ones in the middle. */
+.sheet { background: #000000A6; display: flex; align-items: center; justify-content: flex-end; padding: 0 2.4rem; }
+.sheet .box { width: 33rem; max-height: 51rem; overflow-y: auto; scrollbar-width: none; background: var(--s2); border-radius: 1.6rem; padding: 1.8rem 1.4rem; }
+.sheet .box.wide { width: 72rem; margin: auto; padding: 2.2rem; }
+.sheet h2 { padding: 0 1.2rem 1rem; margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.item { background: transparent; border-radius: 1rem; }
+.item:focus { background: var(--lit); color: var(--bg); box-shadow: none; }
+.sheet .item { display: flex; align-items: center; justify-content: space-between; gap: 1rem; width: 100%; padding: .95rem 1.2rem; margin: .2rem 0; font-size: 1.45rem; }
+.sheet .item svg { flex: none; width: 1.8rem; height: 1.8rem; }
+.sheet .field { width: auto; margin: 0 .3rem 1rem; background: #0006; }
+.pair { display: flex; gap: 2.4rem; align-items: center; padding: .6rem; font-size: 1.5rem; }
+.pair > div:last-child { display: flex; flex-direction: column; gap: .7rem; }
+.pair .note { padding: 0; }
+.pair .url { font-weight: 700; font-size: 1.9rem; text-align: end; }
+.qr { flex: none; width: 24rem; height: 24rem; border-radius: 1rem; overflow: hidden; background: #fff; }
+.qr svg { width: 100%; height: 100%; display: block; }
+.news h3 { margin: 1rem 1.2rem .3rem; font-size: 1.4rem; font-weight: 500; color: var(--mist); }
+.news ul { margin: 0 1.2rem 1.2rem; padding-inline-start: 2rem; font-size: 1.45rem; line-height: 1.7; }
+.news .r { padding: 0 1.2rem; }
+
+.set { display: flex; align-items: center; gap: 1rem; padding: .85rem var(--edge); }
+.set > span:first-child { width: 21rem; font-size: 1.45rem; font-weight: 500; }
+.dot { width: 3rem; height: 3rem; border-radius: 50%; padding: 0; }
+.dot.on { box-shadow: inset 0 0 0 .55rem #0F0F0F90; }
+.dot.on:focus { box-shadow: inset 0 0 0 .55rem #0F0F0F90, 0 0 0 .22rem var(--bg), 0 0 0 .44rem #fff; }
+
+#toast { position: fixed; z-index: 9; bottom: 3rem; left: 50%; transform: translateX(-50%); background: var(--lit); color: var(--bg); border-radius: 1rem; padding: .9rem 1.8rem; font-weight: 500; max-width: 70rem; visibility: hidden; }
+#toast.on { visibility: visible; }
+
+/* ---- The player: the name on top; under the line the channel, the playing keys and the settings. ---- */
+.player { background: #000; padding: 0; overflow: hidden; }
+.player video { position: absolute; width: 100%; height: 100%; }
+/* The look inside the frame: only the picture, over the tile's own. */
+.player.mini { inset: auto; z-index: 2; visibility: hidden; pointer-events: none; overflow: visible; }
+/* Round corners laid over the video in the colours of the tile's ring. Cutting the video itself round would be done anew for each of its frames. */
+.player.mini::after { content: ''; position: absolute; inset: 0; --c: transparent 1.24rem, var(--bg) 1.27rem, var(--bg) 1.45rem, #fff 1.48rem; background: radial-gradient(circle at 100% 100%, var(--c)) 0 0, radial-gradient(circle at 0 100%, var(--c)) 100% 0, radial-gradient(circle at 100% 0, var(--c)) 0 100%, radial-gradient(circle at 0 0, var(--c)) 100% 100%; background-size: 1.25rem 1.25rem; background-repeat: no-repeat; }
+.player.mini.on { visibility: visible; }
+.player.mini > :not(video):not(.bar) { display: none; }
+.player.mini::before { display: none; }
+.bar { display: none; position: absolute; left: 0; bottom: 0; height: .4rem; background: var(--accent); }
+.mini .bar { display: block; }
+.player.idle { cursor: none; }
+.mid { position: absolute; top: 40%; left: 10%; right: 10%; text-align: center; font-size: 1.7rem; font-weight: 500; text-shadow: 0 0 .6rem #000; }
+.over { position: absolute; inset-inline: 0; top: 0; padding: 2.6rem 4rem 7rem; background: linear-gradient(#000c, transparent); }
+.over .title { font-size: 2.3rem; line-height: 1.4; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.over .sub { color: #ddd; font-size: 1.4rem; padding: 0; }
+.panel { position: absolute; inset-inline: 0; bottom: 0; padding: 7rem 0 .9rem; background: linear-gradient(transparent, #000d 45%); transform: translateY(15.4rem); transition: transform .2s; }
+.panel.more { transform: none; }
+.idle .panel, .idle .over { visibility: hidden; }
+.time { display: flex; align-items: center; gap: 1.6rem; padding: 1rem 4rem .8rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+.line { flex: 1; height: .45rem; background: #ffffff4d; border-radius: 1rem; padding: 0; position: relative; }
+.line:focus { box-shadow: none; height: .7rem; }
+.line i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); border-radius: 1rem; }
+.line:focus i::after { content: ''; position: absolute; right: -.85rem; top: 50%; width: 1.7rem; height: 1.7rem; margin-top: -.85rem; border-radius: 50%; background: var(--accent); }
+.keys { display: flex; align-items: center; padding: .4rem 4rem 1.2rem; }
+.side { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 1rem; }
+.side.end { justify-content: flex-end; }
+.centre { flex: none; display: flex; align-items: center; gap: 1.6rem; padding: 0 2rem; }
+.keys .btn { background: #ffffff24; display: flex; align-items: center; justify-content: center; gap: .7rem; height: 3.5rem; padding: 0 1.5rem; font-size: 1.3rem; }
+.keys .btn:focus { background: #fff; color: var(--bg); box-shadow: none; }
+.keys .btn.ring { width: 3.5rem; padding: 0; flex: none; }
+.keys .btn.big { width: 4.6rem; height: 4.6rem; }
+.keys svg { flex: none; width: 1.9rem; height: 1.9rem; }
+.keys .big svg { width: 2.4rem; height: 2.4rem; }
+.keys .chan { flex: 0 1 auto; min-width: 0; }
+.keys .chan span { overflow: hidden; text-overflow: ellipsis; }
+.upnext { padding: 0 4rem; font-weight: 700; font-size: 1.4rem; height: 2.4rem; }
+.panel .strip { height: 19.2rem; padding: 2.6rem 4rem 0; margin: -1.2rem 0 0; gap: 1.4rem; }
+.panel .card { width: 20.5rem; }
+.panel .card .name { -webkit-line-clamp: 1; font-size: 1.3rem; margin-top: .7rem; }
+.panel .card .sub { margin: 0; font-size: 1.1rem; }
+.panel .card .sub + .sub { display: none; }
+.after { position: absolute; bottom: 4rem; inset-inline-end: 4rem; width: 32rem; background: var(--s2); border-radius: 1.6rem; padding: 1.5rem; }
+/* Above the buttons while they show, and low in the corner without them. */
+.after.early { width: 25rem; padding: 1.2rem; bottom: 20.5rem; }
+.idle .after.early { bottom: 3rem; }
+.after .pic { margin-bottom: .8rem; }
+.after .row { display: flex; gap: 1rem; margin-top: 1rem; }
+.after .name { padding: 0; margin-top: .2rem; }
+.cover { position: absolute; inset: 0; background: center / cover no-repeat; opacity: 0; transition: opacity .25s; }
+.loading .cover { opacity: .45; }
+.loading::before { content: ''; position: absolute; z-index: 1; top: 43%; left: 50%; width: 5rem; height: 5rem; margin-left: -2.5rem; border-radius: 50%; border: .4rem solid #ffffff40; border-top-color: #fff; animation: turn .8s linear infinite; }
+@keyframes turn { to { transform: rotate(1turn); } }
+.cues { position: absolute; inset-inline: 10%; bottom: 18rem; text-align: center; pointer-events: none; }
+.idle .cues { bottom: 4rem; }
+.cues span { display: inline-block; background: #000b; border-radius: .4rem; padding: .2rem 1.2rem; font-size: 2.5rem; font-weight: 500; line-height: 1.5; color: #fff; white-space: pre-wrap; }
+
+/* ---- Search ---- */
+.top { display: flex; align-items: center; gap: 1.2rem; padding: 0 var(--edge) 1.4rem; padding-inline-end: 16rem; }
+.round { padding: 0; width: 4.2rem; height: 4.2rem; flex: none; border-radius: 50%; background: var(--s3); display: flex; align-items: center; justify-content: center; }
+.round:focus { background: #fff; color: var(--bg); }
+.round svg { width: 2rem; height: 2rem; }
+.typing { flex: 1; min-width: 0; height: 4.2rem; display: flex; align-items: center; gap: 1.2rem; background: var(--s1); border-radius: 2.1rem; padding: 0 1.8rem; font-size: 1.7rem; }
+.typing svg { flex: none; width: 1.9rem; height: 1.9rem; color: var(--mist); }
+.typed { overflow: hidden; white-space: pre; unicode-bidi: plaintext; border-inline-end: .16rem solid #fff; padding-inline-end: .3rem; }
+.typed.none { color: var(--mist); border: 0; }
+.desk { display: flex; flex-direction: row-reverse; gap: 2.4rem; padding: 0 var(--edge) 1rem; }
+.kb { flex: none; width: 50rem; }
+.krow { display: flex; gap: .4rem; margin-bottom: .4rem; }
+.k { flex: 1 1 0; min-width: 0; height: 3.8rem; border-radius: .7rem; padding: 0; background: var(--s3); font-size: 1.7rem; display: flex; align-items: center; justify-content: center; }
+.k svg { width: 2rem; height: 2rem; }
+.k.half { flex-grow: 1.5; font-size: 1.3rem; }
+.k.space { flex-grow: 3; font-size: 1.3rem; color: var(--mist); }
+.k.go { flex-grow: 2; font-size: 1.4rem; font-weight: 500; background: #3F3F3F; }
+.k:focus, .k.space:focus, .k.go:focus { background: #fff; color: var(--bg); box-shadow: none; }
+.tips { flex: 1; min-width: 0; }
+.tip { display: flex; gap: .4rem; }
+.tip .item { display: flex; align-items: center; gap: 1.2rem; flex: 1; min-width: 0; padding: .72rem 1.2rem; font-size: 1.45rem; }
+.tip .item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tip .item svg { flex: none; width: 1.6rem; height: 1.6rem; color: var(--mist); }
+.tip .item:focus svg { color: inherit; }
+.tip .item.x { flex: none; }
+.tip .item.small { flex: none; font-size: 1.2rem; color: var(--mist); }
+.tip .item.small:focus { color: var(--bg); }
+.desk .note { padding: .5rem 0; }
+.round.hot { background: #F03; color: #fff; }
+.typing input { display: none; flex: 1; min-width: 0; font: inherit; color: inherit; background: none; border: 0; outline: 0; }
+.typing.listening { box-shadow: 0 0 0 .22rem var(--bg), 0 0 0 .44rem #fff; }
+.typing.listening input { display: block; }
+.typing.listening .typed { display: none; }
+.typing input::placeholder { color: var(--mist); opacity: 1; }
+
+/* The opening: the Android app's logo on its own green, arriving and leaving the same way. */
+#splash { position: fixed; inset: 0; z-index: 8; background: #013A3E; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: opacity .5s; }
+#splash img { width: 34rem; height: 34rem; animation: arrive .7s cubic-bezier(.3, 1.5, .5, 1) both; }
+.opening #views { display: none; }
+#splash.out { opacity: 0; }
+#press { height: 3rem; font-size: 1.7rem; font-weight: 500; color: #F3E9D6; }
+@keyframes arrive { from { transform: scale(.55); opacity: 0; } }
+
+/* Light mode: the ring alone, nothing enlarged and nothing moving. */
+.light .card.rest:focus::before { display: none; }
+.light .card:focus .pic { transform: none; }
+.light .card:focus .pic ~ * { transform: none; }
+.light .panel, .light .cover { transition: none; }

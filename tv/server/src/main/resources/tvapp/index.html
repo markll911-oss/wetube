@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>WeTube</title>
+<style>
+html, body { height: 100%; margin: 0; background: #013A3E; color: #F3E9D6; font: 600 34px/1.7 sans-serif; overflow: hidden; }
+body { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+img { width: 600px; height: 600px; }
+p { margin: 0; min-height: 116px; white-space: pre-line; }
+</style>
+</head>
+<body>
+<img src="logo.png" alt="WeTube">
+<p id="say"></p>
+<script>
+// Finds the WeTube program on the computer and opens its pages. Everything else comes from there, so this app never needs an update.
+var KNOWN = /*KNOWN*/[], PORT = 8787, say = document.getElementById('say');
+try { var last = localStorage.getItem('computer'); if (last) KNOWN.unshift(last); } catch (e) { /* no storage */ }
+/** Is it there? Its logo has a size of its own, and a picture may be read from another address. */
+function look(host, wait, done) {
+  var i = new Image(), over = false;
+  function end(ok) { if (over) return; over = true; clearTimeout(t); i.onload = i.onerror = null; i.src = ''; done(ok); }
+  var t = setTimeout(function () { end(false); }, wait);
+  i.onload = function () { end(i.naturalWidth === 256 && i.naturalHeight === 256); };
+  i.onerror = function () { end(false); };
+  i.src = 'http://' + host + '/logo.png?' + Date.now();
+}
+var found = false;
+function open(host) {
+  if (found) return;
+  found = true;
+  try { localStorage.setItem('computer', host); } catch (e) { /* no storage */ }
+  location.replace('http://' + host + '/?app=1');
+}
+/** Tries [hosts] a few at a time, then calls [none]. */
+function among(hosts, wait, none) {
+  var next = 0, left = hosts.length;
+  if (!left) { none(); return; }
+  function one() {
+    if (found || next >= hosts.length) return;
+    var h = hosts[next++];
+    look(h, wait, function (ok) { if (ok) open(h); else if (--left === 0) none(); else one(); });
+  }
+  for (var n = 0; n < 24; n++) one();
+}
+/** The router may have given the computer a new address: look at its neighbours. */
+function neighbours() {
+  var all = [], nets = {};
+  KNOWN.forEach(function (h) { var m = /^(\d+\.\d+\.\d+)\.\d+/.exec(h); if (m && !nets[m[1]]) { nets[m[1]] = 1; for (var n = 1; n < 255; n++) all.push(m[1] + '.' + n + ':' + PORT); } });
+  return all;
+}
+var round = 0;
+function search() {
+  among(KNOWN, 4000, function () {
+    round++;
+    say.textContent = 'لم أجد الكمبيوتر.\nشغّل WeTube.bat عليه، وسيفتح البرنامج هنا وحده.';
+    // Asking every address in the house is only for now and then.
+    if (round % 5 === 1) among(neighbours(), 1500, function () { setTimeout(search, 3000); }); else setTimeout(search, 3000);
+  });
+}
+search();
+addEventListener('keydown', function (e) { if (e.keyCode === 461) { if (window.PalmSystem && PalmSystem.platformBack) PalmSystem.platformBack(); else close(); } });
+</script>
+</body>
+</html>

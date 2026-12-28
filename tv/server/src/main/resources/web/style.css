@@ -1,0 +1,8 @@
+@font-face { font-family: Cairo; src: url(/cairo.ttf); font-weight: 200 1000; }
+* { box-sizing: border-box; margin: 0; }
+body { background: #0E1B1C; color: #F3E9D6; font-family: Cairo, sans-serif; }
+.brand { display: flex; align-items: center; gap: .5em; font-weight: 800; }
+.brand img { width: 1.6em; height: 1.6em; border-radius: 50%; }
+.brand b { color: #F2A72B; font-weight: 800; }
+button { font: inherit; font-weight: 700; color: #F3E9D6; background: #1D3435; border: 0; border-radius: .5em; padding: .5em 1.2em; cursor: pointer; }
+button.main { background: #F2A72B; color: #0E1B1C; }
