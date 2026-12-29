@@ -1,9 +1,9 @@
 'use strict';
 // The screens: home, search, live, subscriptions, my lists and settings as tabs; series, channel and list above them.
-const RAIL = [['search', 'البحث', 'Search'], ['mic', 'بحث بالصوت', 'Voice search'], ['home', 'الرئيسية', 'Home'], ['live', 'مباشر', 'Live'], ['subs', 'الاشتراكات', 'Subscriptions'], ['lists', 'قوائمي', 'My lists'], ['mine', 'فيديوهاتي', 'My videos'], ['phone', 'ريموت الهاتف', 'Phone remote'], ['settings', 'الإعدادات', 'Settings']];
+const RAIL = [['search', 'البحث', 'Search'], ['mic', 'بحث بالصوت', 'Voice search'], ['home', 'الرئيسية', 'Home'], ['live', 'مباشر', 'Live'], ['subs', 'الاشتراكات', 'Subscriptions'], ['lists', 'قوائمي', 'My lists'], ['movies', 'أفلامي', 'My movies'], ['mine', 'فيديوهاتي', 'My videos'], ['phone', 'ريموت الهاتف', 'Phone remote'], ['settings', 'الإعدادات', 'Settings']];
 /** Opens the search listening to the remote's microphone. */
 const VOICE = {};
-const BUILD = { home, search, live, subs, lists, mine, settings };
+const BUILD = { home, search, live, subs, lists, movies, mine, settings };
 
 /** The logo with the version, in the corner away from the rail. */
 const brand = () => h('div', 'brand corner', Object.assign(h('img'), { src: '/logo.png', alt: '' }), h('div', '', Object.assign(h('div', 'name', 'We', h('b', '', 'Tube')), { dir: 'ltr' }), h('div', 'ver', T('النسخة ', 'Version ') + VERSION)));
@@ -21,6 +21,7 @@ function tab(name, arg) {
 /** The computer puts its version in the names of the page's files. */
 const VERSION = +(document.querySelector('script[src*="screens.js"]').src.match(/v=(\d+)/) || [])[1] || 0;
 const NEWS = [
+  [30, [['قسم «أفلامي»: أفلام الهارد الخارجي الموصول بالكمبيوتر، بمجلداتها', 'My movies: the films on an external disk connected to the computer, in their folders']]],
   [29, [['WeTube يسأل يوتيوب أقل بكثير، حتى لا يوقف المشاهدة من شبكة البيت', 'WeTube asks YouTube far less, so it is less likely to pause watching from your home']]],
   [28, [['قسم «فيديوهاتي»: شغّل ملفات الفيديو الموجودة على كمبيوترك', 'My videos: play the video files on your computer']]],
   [27, [['التنقل أخف في الوضع العادي، والمعاينة باقية مع الصوت', 'Moving is lighter in normal mode; videos still play inside the frame with sound']]],
@@ -250,6 +251,42 @@ function mine(body) {
     for (const g of r.groups) (g.name ? section(page, g.name) : page).append(...rows(g.items.map(v => card(v, g.items))));
   }
   fill();
+}
+
+// ---- My movies: an external disk on the computer ----
+const gigas = n => '\u2066' + (n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(n / 1e6)) + ' MB') + '\u2069';
+function movieFolder(d) {
+  const pic = picture(''); pic.append(icon('mine'), h('span', 'badge', d.count + T(' فيديو', ' videos')));
+  return key('card folder', () => {
+    const page = h('div'), view = { el: h('section', 'view', h('div', 'r head', h('h1', '', d.name)), page) };
+    show(view); movieList(page, d.folder, view);
+  }, pic, h('span', 'name', d.name));
+}
+/** Drawn a part at a time: a disk can hold more than a TV can carry. */
+async function movieList(page, dir, view, again) {
+  let r;
+  for (;;) {
+    try { r = await api('movies', { dir, again: again ? 1 : 0 }); } catch (e) { page.replaceChildren(h('p', 'note bad', T('لم تصل الأفلام. السبب: ', 'The films did not arrive. Reason: ') + e.message)); return; }
+    if (!r.busy) break;
+    again = false;
+    page.replaceChildren(h('p', 'note', T('جارٍ قراءة الهارد… قد يأخذ ذلك دقيقة في أول مرة.', 'Reading the disk… this can take a minute the first time.')));
+    await new Promise(ok => setTimeout(ok, 1000));
+    if (!page.isConnected) return;
+  }
+  if (!r.items.length) {
+    page.replaceChildren(h('p', 'note', (r.roots || []).length ? T('لا توجد ملفات فيديو على الهارد.', 'There are no video files on the disk.') : T('لم أجد هاردًا خارجيًا. تأكد أنه موصول بالكمبيوتر ثم اضغط «تحديث»، أو اختر مجلد الأفلام من صفحة WeTube على الكمبيوتر.', 'No external disk found. Check that it is connected to the computer and press Refresh, or choose the folder on WeTube’s page on the computer.')));
+    return;
+  }
+  const box = h('div'), end = h('div', 'note'), queue = r.series ? r.items.filter(v => v.url) : null; let at = 0;
+  const more = () => { const part = r.items.slice(at, at += 30); box.append(...rows(part.map(v => v.folder ? movieFolder(v) : card(v, queue, null, gigas(v.size))))); if (at >= r.items.length) { watch.disconnect(); end.remove(); } };
+  const watch = new IntersectionObserver(e => { if (e.some(x => x.isIntersecting)) more(); }, { root: null, rootMargin: '100% 0px' });
+  page.replaceChildren(box, end); more(); if (end.isConnected) watch.observe(end);
+  if (view && top_() === view && !view.el.contains(document.activeElement)) enter(view);
+}
+function movies(body) {
+  const page = h('div');
+  body.append(h('div', 'r chips', key('btn', () => movieList(page, '', null, true), T('تحديث', 'Refresh'))), page);
+  movieList(page, '');
 }
 
 // ---- Settings ----

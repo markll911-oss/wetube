@@ -83,6 +83,8 @@ class Server(ports: List<Int>, private val media: Media, private val api: Api, p
                 if (p == null) x.text(404, "no picture") else { x.responseHeaders["Cache-Control"] = "public, max-age=604800"; x.send(200, p.first, p.second) }
             }
             // Only from the computer itself.
+            // Which folder the TV may see is decided on the computer alone.
+            post && path == "/api/movies-folder" -> if (!x.remoteAddress.address.isLoopbackAddress) x.text(403, "forbidden") else if (api.movies?.choose(x.body()) == true) x.text(200, "ok") else x.text(400, "no such folder")
             post && path == "/api/autostart" -> if (!x.remoteAddress.address.isLoopbackAddress) x.text(403, "forbidden") else { startup?.set(x.body().trim() == "on"); x.text(200, "ok") }
             post && path == "/api/select" -> {
                 val text = x.body().trim()
@@ -112,7 +114,7 @@ class Server(ports: List<Int>, private val media: Media, private val api: Api, p
                 else if (opening.save(x.query()["name"].orEmpty(), data)) x.text(200, "ok") else x.text(400, "not a sound file")
             }
             path == "/api/state" -> x.json(JSONObject().put("number", selection.number).put("url", selection.url).put("search", selection.search)
-                .put("version", VERSION).put("videos", api.mine?.folder?.path ?: "").put("opening", opening.address()).put("openingPicked", opening.picked()).put("okRefused", remote.anyRefused()).put("app", app.state()).put("report", tvReport).put("autostart", startup?.state() ?: JSONObject.NULL).put("addresses", JSONArray(links()))
+                .put("version", VERSION).put("videos", api.mine?.folder?.path ?: "").put("moviesFolder", api.movies?.folder() ?: "").put("movies", JSONArray(api.movies?.roots().orEmpty().map { it.path })).put("opening", opening.address()).put("openingPicked", opening.picked()).put("okRefused", remote.anyRefused()).put("app", app.state()).put("report", tvReport).put("autostart", startup?.state() ?: JSONObject.NULL).put("addresses", JSONArray(links()))
                 .put("devices", JSONArray(devices.map { (ip, kind) -> JSONObject().put("ip", ip).put("tv", kind == "tv") })))
             path.startsWith("/api/") -> {
                 val o = try { api.answer(path.removePrefix("/api/"), x.query()) { JSONObject(x.body()) } } catch (e: Exception) {
@@ -130,7 +132,7 @@ class Server(ports: List<Int>, private val media: Media, private val api: Api, p
                 if (mpd == null) x.text(404, "no manifest") else x.send(200, "application/dash+xml", mpd.toByteArray())
             }
             path.startsWith("/media/") -> stream(x, path.substringAfterLast('/').substringBefore('.'))
-            path.startsWith("/file/") -> file(x, api.mine?.file(Mine.url(path)))
+            path.startsWith("/file/") -> file(x, api.own(Mine.url(path)))
             path == "/opening-sound" -> opening.read().let { if (it == null) x.text(404, "no sound") else x.part(it.first, it.second) }
             path == "/" -> { remote.prepare(x.remoteAddress.address); x.resource("tv.html") }
             path == "/remote" -> x.resource("remote.html")

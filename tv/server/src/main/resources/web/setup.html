@@ -41,6 +41,10 @@ input::placeholder { color: #A9BDBA; }
   <button type="button" class="main" id="autokey"></button></div>
   <h2>فيديوهاتي</h2>
   <p class="note">انسخ ملفات الفيديو إلى هذا المجلد، فتظهر في قسم «فيديوهاتي» على التلفاز: <bdi id="videos" dir="ltr"></bdi></p>
+  <h2>أفلامي</h2>
+  <p class="note">يعرض قسم «أفلامي» على التلفاز ملفات الفيديو من: <bdi id="movies" dir="ltr"></bdi>. لا يغيّر WeTube أي ملف على الهارد. يستطيع أي جهاز على شبكة البيت مشاهدتها.</p>
+  <form id="moviesform" hidden><input id="moviespath" aria-label="مجلد الأفلام" placeholder="مجلد آخر، مثل E:\Movies" dir="ltr" autocomplete="off" spellcheck="false"><button class="main">اختيار المجلد</button><button type="button" id="moviesauto" hidden>العودة إلى الهارد الخارجي</button></form>
+  <p id="moviessay" class="note" role="status"></p>
   <h2>صوت الافتتاح</h2>
   <p class="note">يعمل مع الشعار عند فتح WeTube على التلفاز. الأفضل ألا يزيد على 10 ثوانٍ.</p>
   <form id="sound"><button type="button" class="main" id="pick">تغيير الصوت</button><button type="button" id="hear">استماع</button><button type="button" id="none" hidden>إعادة الصوت الأصلي</button><input type="file" id="file" accept=".mp3,.m4a,.aac,.wav,.ogg,.opus,.mp4" hidden></form>
@@ -77,6 +81,12 @@ $('app').onsubmit = async e => {
   e.preventDefault(); $('put').disabled = true; $('appsay').textContent = 'جارٍ الاتصال بالتلفاز…';
   await fetch('/api/app', { method: 'POST', body: JSON.stringify({ tv: $('tv').value, passphrase: $('pass').value }) }).catch(() => {});
 };
+const moviesFolder = async path => {
+  const r = await fetch('/api/movies-folder', { method: 'POST', body: path });
+  $('moviessay').textContent = r.ok ? 'تم. افتح «أفلامي» على التلفاز.' : 'لا يوجد مجلد بهذا العنوان.'; if (r.ok) $('moviespath').value = '';
+};
+$('moviesform').onsubmit = e => { e.preventDefault(); if ($('moviespath').value.trim()) moviesFolder($('moviespath').value); };
+$('moviesauto').onclick = () => moviesFolder('');
 async function poll() {
   try {
     const s = await (await fetch('/api/state')).json();
@@ -89,6 +99,7 @@ async function poll() {
     $('put').disabled = s.app.step === 'working'; if (s.app.step !== 'none') $('appsay').textContent = s.app.message;
     auto = s.autostart; $('auto').hidden = auto === null || !/^(localhost|127\.)/.test(location.hostname);
     $('autosay').textContent = auto ? 'WeTube يفتح وحده كلما فتحت الكمبيوتر، في نافذة مصغّرة.' : 'WeTube لا يفتح وحده. شغّل WeTube.bat كل مرة.'; $('autokey').textContent = auto ? 'إيقاف' : 'تشغيل';
+    $('movies').textContent = s.movies.join(' ، ') || 'لا يوجد هارد خارجي الآن'; $('moviesauto').hidden = !s.moviesFolder; $('moviesform').hidden = !/^(localhost|127\.)/.test(location.hostname);
     $('videos').textContent = s.videos;
     $('version').textContent = 'النسخة ' + s.version;
     opening = s.opening; $('none').hidden = !s.openingPicked; $('refused').hidden = !s.okRefused;

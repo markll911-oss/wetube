@@ -28,7 +28,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 /** What the TV's screens ask for. Searching and grouping is the Android app's own code; this only passes it on. */
-class Api(private val media: Media, val library: Library, private val log: (String) -> Unit, private val keptFile: File? = null, showsFile: File? = null, val mine: Mine? = null) {
+class Api(private val media: Media, val library: Library, private val log: (String) -> Unit, private val keptFile: File? = null, showsFile: File? = null, val mine: Mine? = null, val movies: Movies? = null) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /** The saved series. A new episode also becomes the one to go on with, for whoever finished the one before. */
@@ -42,6 +42,10 @@ class Api(private val media: Media, val library: Library, private val log: (Stri
             kotlinx.coroutines.delay(5 * 60_000)
         }
     } }
+
+    /** The viewer's own file [url], from the films or the videos folder. */
+    fun own(url: String): File? = mine?.file(url) ?: movies?.file(url)
+    private fun afterOwn(url: String) = mine?.after(url).orEmpty().ifEmpty { movies?.after(url).orEmpty() }
 
     private fun mine() = library.toJson().put("shows", shows.list())
 
@@ -143,6 +147,7 @@ class Api(private val media: Media, val library: Library, private val log: (Stri
                 val item = VideoItem.fromJson(b.getJSONObject("item")); val p = media.details(checkNotNull(Media.videoId(item.url)))
                 describe(full(p, item)).put("music", p.music).put("related", beside(p))
             }
+            "movies" -> movies?.list(arg("dir"), arg("again") == "1") ?: JSONObject().put("items", JSONArray())
             "mine" -> mine?.list() ?: JSONObject().put("groups", JSONArray())
             "warm" -> { Media.videoId(arg("url"))?.takeIf { "youtu" in arg("url") }?.let { media.warm(it, sure = arg("sure") == "1") }; JSONObject() }
             "captions" -> JSONObject().put("items", Media.videoId(arg("url"))?.takeIf { "youtu" in arg("url") }?.let { Captions.list(media.details(it).captions, Settings.isEnglish) } ?: JSONArray())
@@ -252,8 +257,8 @@ class Api(private val media: Media, val library: Library, private val log: (Stri
 
     private suspend fun play(item: VideoItem, again: Boolean, look: Boolean = false): JSONObject {
         if (Mine.owns(item.url)) {
-            checkNotNull(mine?.file(item.url)) { t("الملف غير موجود في مجلد فيديوهاتي", "the file is no longer in the My videos folder") }
-            return JSONObject().put("item", item.toJson()).put("episode", false).put("mp4", Mine.link(item.url)).put("source", "").put("related", array(mine!!.after(item.url).take(20)))
+            checkNotNull(own(item.url)) { t("الملف غير موجود. تأكد أن الهارد موصول بالكمبيوتر.", "the file is not there. Check that the disk is connected to the computer.") }
+            return JSONObject().put("item", item.toJson()).put("episode", false).put("mp4", Mine.link(item.url)).put("source", "").put("related", array(afterOwn(item.url).take(20)))
         }
         val id = if (item.url.contains("youtu")) Media.videoId(item.url) else null
         if (id == null) return other(item, item)
@@ -292,7 +297,7 @@ class Api(private val media: Media, val library: Library, private val log: (Stri
      */
     private suspend fun following(cur: VideoItem, skip: Set<String>): JSONObject {
         // The viewer's own file: the next one in its folder. Its name is never searched for anywhere.
-        if (Mine.owns(cur.url)) return JSONObject().put("items", array(mine?.after(cur.url).orEmpty().take(30)))
+        if (Mine.owns(cur.url)) return JSONObject().put("items", array(afterOwn(cur.url).take(30)))
         val id = if ("youtu" in cur.url) Media.videoId(cur.url) else null
         val ep = Episodes.number(cur.title)
         val episode = if (ep == null) null else {

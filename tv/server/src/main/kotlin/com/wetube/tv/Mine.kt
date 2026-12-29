@@ -16,7 +16,7 @@ class Mine(val folder: File) {
     /** Read anew each time, so a file copied here shows up without a restart. */
     private fun read(): List<Group> {
         val all = folder.walkTopDown().maxDepth(DEPTH).onEnter { it == folder || !it.isHidden && !it.name.startsWith('.') }
-            .filter { it.extension.lowercase() in TYPES && !it.isHidden && !it.name.startsWith('.') && it.isFile }.toList()
+            .filter { plays(it) && !it.isHidden && !it.name.startsWith('.') && it.isFile }.toList()
         files = all.associateBy(::address)
         return all.groupBy { it.parentFile }.toList().sortedWith { a, b -> if (a.first == folder) -1 else if (b.first == folder) 1 else compare(a.first.path, b.first.path) }.map { (dir, l) ->
             val name = if (dir == folder) "" else dir.relativeTo(folder).invariantSeparatorsPath.replace("/", " / ")
@@ -48,7 +48,9 @@ class Mine(val folder: File) {
         fun url(link: String) = PREFIX + link.removePrefix("/file/")
 
         /** Stays the same between starts, as history and lists keep it. */
-        private fun address(f: File) = PREFIX + MessageDigest.getInstance("SHA-256").digest(f.absolutePath.toByteArray()).take(10).joinToString("") { "%02x".format(it) } + "." + f.extension.lowercase()
+        fun address(f: File) = PREFIX + hash(f.absolutePath) + "." + f.extension.lowercase()
+        fun hash(path: String) = MessageDigest.getInstance("SHA-256").digest(path.toByteArray()).take(10).joinToString("") { "%02x".format(it) }
+        fun plays(f: File) = f.extension.lowercase() in TYPES
 
         /** "Part 2" before "Part 10". */
         fun compare(a: String, b: String): Int {
