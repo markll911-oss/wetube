@@ -12,7 +12,7 @@ import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
 
 /** Shown on every page, so it is clear which copy answers. Raise it with each package. */
-const val VERSION = 28
+const val VERSION = 29
 
 private const val PORT = 8787
 
@@ -40,6 +40,7 @@ fun main(args: Array<String>) {
     }
     NewPipe.init(NewPipeDownloader(), Localization("ar", "SA"), ContentCountry("SA"))
     log("WeTube version $VERSION")
+    com.wetube.app.data.YouTubeRepo.log = log
     // The main port decides: a second copy must not start just because port 80 is free.
     if (!free(PORT)) {
         closeOlderCopies(log)

@@ -11,6 +11,8 @@ Screens: `web/ui.js` (remote, focus, cards), `player.js`, `screens.js`. The JSON
   `build/install/wetube-tv/lib` as `lib/`, and `WeTube.bat`.
 - Played on the TV on 2026-12-27; YouTube then refused the stream after under a minute (403). `Media` now takes streams from two
   YouTube clients (`Producer.kt`, the extractor) and swaps a refused link for another with the same itag and size.
+- "Sign in to confirm that you're not a bot" (LOGIN_REQUIRED) is YouTube refusing the home's address. `YouTubeRepo.saving` keeps guesses (getting videos
+  ready, looks, gaps in series, refreshed lists) from YouTube during a rest after a refusal or past 200 requests an hour (`Asked`).
 - `REFUSE=3` with `ServerTestKt` makes links expire, to watch the player carry on.
 - TV app: `TvPackage.kt` makes the .ipk, `TvApp.kt` installs it through LG's Developer Mode (key on 9991, SSH on 9922) from the setup page,
   and extends the Developer Mode time twice a day (LG's ResetDevModeSession address, with the TV's own token). The app only finds this

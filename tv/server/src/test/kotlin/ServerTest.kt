@@ -372,6 +372,31 @@ class ServerTest {
         Thread.sleep(1200); assertTrue(asked.size <= 9, "asks YouTube little: $asked")
     }
 
+    @Test fun aRefusalMakesYouTubeRest() {
+        val repo = com.wetube.app.data.YouTubeRepo; val asked = com.wetube.app.net.Asked
+        try {
+            repo.noteWorks(); asked.forget()
+            var tries = 0; var loads = 0
+            val m = Media({ loads++; val e = IllegalStateException("LOGIN_REQUIRED: not a bot"); repo.noteError(e); throw e }, { tries++; throw IllegalStateException("LOGIN_REQUIRED: not a bot") })
+            assertFails { m.resolve("aqz-KE-bpKQ") }; assertEquals(1, tries); assertEquals(1, loads)
+            assertTrue(repo.youTubeResting); assertTrue(repo.saving)
+            // The viewer tries again: one quick request, and the rest does not grow.
+            val until = repo.blockedUntil
+            assertFails { m.resolve("aqz-KE-bpKQ", again = true) }; assertEquals(2, tries); assertEquals(1, loads); assertEquals(until, repo.blockedUntil)
+            m.warm("aqz-KE-bp11"); m.warm("aqz-KE-bp12", sure = false); Thread.sleep(200); assertEquals(2, tries)
+            // Refused again after the rest: a longer one.
+            repo.blockedUntil = 0; repo.noteError(IllegalStateException("not a bot")); assertTrue(repo.blockedUntil - System.currentTimeMillis() > 50 * 60_000)
+            repo.noteWorks(); assertFalse(repo.saving)
+            // Resting on many videos asks for only a few.
+            var guesses = 0
+            val g = Media({ yt.info(it) }, { guesses++; yt.producer(10) })
+            for (i in 10..29) { g.warm("aqz-KE-bp$i", sure = false); Thread.sleep(60) }
+            Thread.sleep(300); assertTrue(guesses in 1..5, "$guesses")
+            repeat(200) { asked.count("www.youtube.com"); asked.count("rr1.googlevideo.com") }
+            assertEquals(200, asked.lastHour()); assertTrue(repo.saving); assertFalse(repo.youTubeResting)
+        } finally { repo.noteWorks(); asked.forget() }
+    }
+
     @Test fun playsBeforeTheDetailsAreKnown() {
         var loads = 0
         val m = Media({ loads++; yt.info(it) }, { yt.producer(10) }, wanted = { 480 })

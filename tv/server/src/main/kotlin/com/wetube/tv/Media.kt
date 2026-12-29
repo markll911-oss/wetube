@@ -55,15 +55,25 @@ class Media(
     private val warming = java.util.concurrent.ThreadPoolExecutor(1, 1, 0, java.util.concurrent.TimeUnit.SECONDS, java.util.concurrent.LinkedBlockingDeque(1),
         { r -> Thread(r).apply { isDaemon = true } }, java.util.concurrent.ThreadPoolExecutor.DiscardOldestPolicy())
     private val warmed = ArrayDeque<Long>()
+    private val guessed = ArrayDeque<Long>()
+    /** Playing it asks YouTube nothing. */
+    fun ready(id: String) = videos[id]?.let { System.currentTimeMillis() - it.at < KEEP } == true
     /** The last lookup took only one request. */
     @Volatile private var quick = true
 
     /**
      * Gets a video ready that will probably be played next, so it starts at once. One at a time and not many a minute,
-     * because YouTube blocks a home that asks for too much.
+     * because YouTube blocks a home that asks for too much. [sure]: it comes next by itself; otherwise the viewer only
+     * rests on it, which happens far more often than playing it.
      */
-    fun warm(id: String) {
-        if (videos[id]?.let { System.currentTimeMillis() - it.at < KEEP } == true || YouTubeRepo.youTubeResting) return
+    fun warm(id: String, sure: Boolean = true) {
+        if (ready(id) || YouTubeRepo.youTubeResting) return
+        if (!sure) synchronized(guessed) {
+            val now = System.currentTimeMillis()
+            while (guessed.isNotEmpty() && now - guessed.first() > 3600_000) guessed.removeFirst()
+            if (!quick || YouTubeRepo.saving || guessed.size >= 40 || guessed.count { now - it < 60_000 } >= 5) return
+            guessed += now
+        }
         synchronized(warmed) {
             val now = System.currentTimeMillis()
             while (warmed.isNotEmpty() && now - warmed.first() > 60_000) warmed.removeFirst()
@@ -73,8 +83,10 @@ class Media(
         warming.execute { runCatching { resolve(id) }.onFailure { log("not ready yet $id: ${it.message}") } }
     }
 
-    private fun look(id: String, again: Boolean): Playable {
+    private fun look(id: String, more: Boolean): Playable {
         val old = videos[id]
+        // Never answered before: trying again is a first try, with its one quick request.
+        val again = more && old != null
         if (!again && old != null && System.currentTimeMillis() - old.at < KEEP) return old.playable
         val producerFirst = if (again && old != null) !old.producerFirst else true
         val started = System.currentTimeMillis()
@@ -83,6 +95,8 @@ class Media(
             log("streams $id: short, ${System.currentTimeMillis() - started} ms")
             keep(id, Entry(System.currentTimeMillis(), it, true)); return it
         }
+        // The other way was refused lately too: one try is enough, more would only keep the block going.
+        asked?.exceptionOrNull()?.let { if (YouTubeRepo.youTubeResting && YouTubeRepo.isRefusal(it)) throw it }
         // Both ways are asked together: the viewer waits for the slower one, not for the sum.
         val other = java.util.concurrent.CompletableFuture.supplyAsync({ asked ?: runCatching { producer(id) } }, { Thread(it).apply { isDaemon = true }.start() })
         val info = load(id)
@@ -144,7 +158,7 @@ class Media(
     /** Blocking. The video with its related videos and captions, which take longer to find than its streams. */
     fun details(id: String): Playable {
         val p = resolve(id)
-        if (!p.short) return p
+        if (!p.short || YouTubeRepo.youTubeResting) return p
         return synchronized(finding.computeIfAbsent(id) { Any() }) {
             val e = videos[id]
             if (e == null || !e.playable.short) return e?.playable ?: p

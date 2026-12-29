@@ -38,7 +38,7 @@ class Api(private val media: Media, val library: Library, private val log: (Stri
     /** Looks for new episodes while the program runs, one series after another so YouTube is not asked too much. */
     fun watchShows() { scope.launch {
         while (true) {
-            for (s in shows.due()) if (!YouTubeRepo.youTubeResting) { shows.refresh(s); kotlinx.coroutines.delay(15_000) }
+            for (s in shows.due()) if (!YouTubeRepo.saving) { shows.refresh(s); kotlinx.coroutines.delay(15_000) }
             kotlinx.coroutines.delay(5 * 60_000)
         }
     } }
@@ -83,7 +83,7 @@ class Api(private val media: Media, val library: Library, private val log: (Stri
     private val loading: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     /**
-     * Keeps an answer that has videos. For ten minutes it is given as it is; for a day it is given at once too, and
+     * Keeps an answer that has videos. For an hour it is given as it is; for a day it is given at once too, and
      * a newer one is fetched behind it, so a screen never waits for YouTube when there is something to show.
      */
     private suspend fun keep(key: String, load: suspend () -> List<VideoItem>): JSONObject {
@@ -96,8 +96,8 @@ class Api(private val media: Media, val library: Library, private val log: (Stri
         }
         val old = kept[key]
         val age = System.currentTimeMillis() - (old?.at ?: 0)
-        if (old == null || age > DAY) return fresh()
-        if (age > 10 * 60_000 && loading.add(key)) scope.launch { try { fresh() } catch (e: Exception) { log("$key: $e") } finally { loading.remove(key) } }
+        if (old == null || age > DAY && !YouTubeRepo.youTubeResting) return fresh()
+        if (age > 60 * 60_000 && !YouTubeRepo.saving && loading.add(key)) scope.launch { try { fresh() } catch (e: Exception) { log("$key: $e") } finally { loading.remove(key) } }
         return old.value
     }
 
@@ -144,7 +144,7 @@ class Api(private val media: Media, val library: Library, private val log: (Stri
                 describe(full(p, item)).put("music", p.music).put("related", beside(p))
             }
             "mine" -> mine?.list() ?: JSONObject().put("groups", JSONArray())
-            "warm" -> { Media.videoId(arg("url"))?.takeIf { "youtu" in arg("url") }?.let(media::warm); JSONObject() }
+            "warm" -> { Media.videoId(arg("url"))?.takeIf { "youtu" in arg("url") }?.let { media.warm(it, sure = arg("sure") == "1") }; JSONObject() }
             "captions" -> JSONObject().put("items", Media.videoId(arg("url"))?.takeIf { "youtu" in arg("url") }?.let { Captions.list(media.details(it).captions, Settings.isEnglish) } ?: JSONArray())
             "caption" -> JSONObject().put("cues", Captions.read(media.details(checkNotNull(Media.videoId(arg("url")))).captions[arg("i").toInt()], arg("to"), log))
             else -> null
@@ -231,7 +231,7 @@ class Api(private val media: Media, val library: Library, private val log: (Stri
     private fun series(seed: VideoItem): JSONObject {
         shows.of(seed)?.let { s ->
             val h = hunts[s.seed.url]?.takeIf { !it.done }; h?.let { shows.put(s, it.found) }
-            if (h == null && shows.stale(s)) { scope.launch { shows.refresh(s) }; for (i in 1..20) if (!s.busy) Thread.sleep(5) }
+            if (h == null && !YouTubeRepo.youTubeResting && shows.stale(s)) { scope.launch { shows.refresh(s) }; for (i in 1..20) if (!s.busy) Thread.sleep(5) }
             val done = !s.busy && h == null
             return JSONObject().put("name", s.name).put("saved", s.id).put("done", done).put("items", shows.episodes(s))
         }
@@ -257,6 +257,8 @@ class Api(private val media: Media, val library: Library, private val log: (Stri
         }
         val id = if (item.url.contains("youtu")) Media.videoId(item.url) else null
         if (id == null) return other(item, item)
+        // A look is a guess; the picture stays as it is.
+        if (look && YouTubeRepo.saving && !media.ready(id)) throw IllegalStateException("YouTube is resting")
         val p = try { media.resolve(id, again) } catch (e: Exception) {
             log("youtube $id: ${e.javaClass.simpleName}: ${e.message}")
             YouTubeRepo.noteError(e)
@@ -298,8 +300,8 @@ class Api(private val media: Media, val library: Library, private val log: (Stri
             // A gap in the list: look for the missing episode by its number before skipping it.
             if (later?.first == ep + 1) later.second else Episodes.findEpisode(cur, ep + 1, found.map { it.second }) ?: later?.second
         }
-        val mix = if (episode != null || id == null) emptyList() else runCatching { YouTubeRepo.mix(id) }.onFailure { log("mix $id: ${it.message}") }.getOrDefault(emptyList())
-        val list = mix.ifEmpty { id?.let { runCatching { media.details(it).related }.getOrNull() }.orEmpty() }.ifEmpty { if (episode != null) emptyList() else runCatching { YouTubeRepo.search(cur.title.take(60)).items }.getOrDefault(emptyList()) }
+        val mix = if (episode != null || id == null || YouTubeRepo.youTubeResting) emptyList() else runCatching { YouTubeRepo.mix(id) }.onFailure { log("mix $id: ${it.message}") }.getOrDefault(emptyList())
+        val list = mix.ifEmpty { id?.let { runCatching { media.details(it).related }.getOrNull() }.orEmpty() }.ifEmpty { if (episode != null) emptyList() else runCatching { YouTubeRepo.search(cur.title.take(60), skipYouTube = YouTubeRepo.youTubeResting).items }.getOrDefault(emptyList()) }
         val song = cur.durationSec in 1..600
         val fresh = list.filter { it.url.isNotBlank() && it.url != cur.url && it.url !in skip && it.durationSec > 0 }
         // After a song comes a song, not an hour-long video or a few seconds.

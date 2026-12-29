@@ -299,7 +299,8 @@ const about = v => [v.views > 0 ? count(v.views) + T(' مشاهدة', ' views') 
 const own = v => /^mine:/.test(v.url);
 /** Resting on a video gets it ready on the computer, so it starts at once. */
 let resting = 0;
-const warm = v => { if (/youtu/.test(v.url) && (!P || v === P.follow)) api('warm', { url: v.url }).catch(() => {}); };
+/** [sure]: it plays next; otherwise the viewer only rests on it. */
+const warm = (v, sure) => { if (/youtu/.test(v.url) && (!P || v === P.follow)) api('warm', { url: v.url, sure: sure ? 1 : 0 }).catch(() => {}); };
 /** [queue]: the list the video belongs to, played on in its order. */
 /** [say]: a line in place of how often and when it was seen. */
 function card(v, queue, extra, say) {
@@ -314,7 +315,7 @@ function card(v, queue, extra, say) {
   b.mark = () => { const s = seen.get(v.url); mark.style.width = (s ? s.part * 100 : 0) + '%'; };
   b.mark();
   b.menu = () => options(v, extra);
-  b.onfocus = () => { clearTimeout(resting); resting = setTimeout(() => { if (document.activeElement === b) warm(v); }, 600); look(b); };
+  b.onfocus = () => { clearTimeout(resting); resting = setTimeout(() => { if (document.activeElement === b) warm(v); }, 1000); look(b); };
   b.onblur = () => { clearTimeout(resting); unlook(); };
   return b;
 }

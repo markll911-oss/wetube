@@ -21,6 +21,7 @@ function tab(name, arg) {
 /** The computer puts its version in the names of the page's files. */
 const VERSION = +(document.querySelector('script[src*="screens.js"]').src.match(/v=(\d+)/) || [])[1] || 0;
 const NEWS = [
+  [29, [['WeTube يسأل يوتيوب أقل بكثير، حتى لا يوقف المشاهدة من شبكة البيت', 'WeTube asks YouTube far less, so it is less likely to pause watching from your home']]],
   [28, [['قسم «فيديوهاتي»: شغّل ملفات الفيديو الموجودة على كمبيوترك', 'My videos: play the video files on your computer']]],
   [27, [['التنقل أخف في الوضع العادي، والمعاينة باقية مع الصوت', 'Moving is lighter in normal mode; videos still play inside the frame with sound']]],
   [26, [['المعاينة داخل الإطار صارت مع الصوت', 'Videos inside the frame now play with sound'], ['صور أخف يجهزها الكمبيوتر، فيخف التنقل', 'Lighter pictures, made ready by the computer'], ['الوضع الخفيف في الإعدادات إذا كان التلفاز بطيئًا', 'Light mode in Settings, for a slow TV'], ['WeTube يفتح مع وندوز، والكمبيوتر لا ينام أثناء المشاهدة', 'WeTube opens with Windows, and the computer stays awake while you watch']]],
