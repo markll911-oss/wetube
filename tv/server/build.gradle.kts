@@ -18,6 +18,9 @@ dependencies {
     implementation("org.json:json:20250517")
     implementation("com.github.mwiede:jsch:2.28.10")
     implementation("net.java.dev.jna:jna:5.18.1")
+    // Only for a signed-in account, see Solver.kt; the Raspberry Pi package leaves these out.
+    implementation("org.graalvm.polyglot:polyglot:24.2.1")
+    implementation("org.graalvm.js:js-language:24.2.1")
     testImplementation(kotlin("test"))
     testImplementation("org.apache.sshd:sshd-core:2.16.0")
     testImplementation("com.squareup.okhttp3:mockwebserver3:5.3.2")
@@ -26,4 +29,5 @@ dependencies {
 
 kotlin { jvmToolchain(21) }
 application { mainClass.set("com.wetube.tv.MainKt") }
-tasks.test { useJUnitPlatform() }
+// Java reads Arabic file names only in a UTF-8 locale.
+tasks.test { useJUnitPlatform(); environment("LC_ALL", "C.UTF-8"); testLogging.showStandardStreams = System.getenv("CI") != null }

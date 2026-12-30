@@ -59,6 +59,8 @@ StartLimitIntervalSec=0
 User=wetube
 WorkingDirectory=/opt/wetube
 Environment=APPDATA=/var/lib/wetube
+# Without it Java cannot open files with Arabic names.
+Environment=LC_ALL=C.UTF-8
 ExecStart=$java -Xmx384m -XX:+UseSerialGC -Djava.awt.headless=true -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp /opt/wetube/lib/* com.wetube.tv.MainKt quiet
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 NoNewPrivileges=true

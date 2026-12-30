@@ -21,7 +21,7 @@ object Http {
         OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
-            .addInterceptor { c -> interceptors.firstOrNull()?.intercept(c) ?: c.proceed(c.request()) }
+            .addInterceptor { c -> Asked.count(c.request().url.host); interceptors.firstOrNull()?.intercept(c) ?: c.proceed(c.request()) }
             .build()
     }
 
@@ -32,6 +32,14 @@ object Http {
             .addInterceptor(VideoPlaybackInterceptor())
             .build()
     }
+}
+
+/** How often YouTube itself was asked in the last hour. The videos' bytes come from other servers and do not count. */
+object Asked {
+    private val times = ArrayDeque<Long>()
+    fun count(host: String) { if (host == "youtube.com" || host.endsWith(".youtube.com") || host == "youtubei.googleapis.com") synchronized(times) { times += System.currentTimeMillis() } }
+    fun lastHour(): Int = synchronized(times) { val now = System.currentTimeMillis(); while (times.isNotEmpty() && now - times.first() > 3600_000) times.removeFirst(); times.size }
+    fun forget() = synchronized(times) { times.clear() }
 }
 
 /**
@@ -78,7 +86,8 @@ class VideoPlaybackInterceptor : Interceptor {
         val full = url.toString()
         val ua = if (YoutubeParsingHelper.isVisionOsStreamingUrl(full))
             YoutubeParsingHelper.getVisionOsUserAgent(null)
-            else if (url.queryParameter("c") == "IOS_PRODUCER") com.wetube.tv.Producer.USER_AGENT else Http.DESKTOP_UA
+            else if (url.queryParameter("c") == "IOS_PRODUCER") com.wetube.tv.Producer.USER_AGENT
+            else if (url.queryParameter("c") == "TVHTML5") com.wetube.tv.Account.AGENT else Http.DESKTOP_UA
 
         val builder: Request.Builder = original.newBuilder()
             .url(urlBuilder.build())

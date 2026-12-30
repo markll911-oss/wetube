@@ -147,7 +147,7 @@ object Episodes {
         }
         fun emit() { if (found().size >= 2) onUpdate?.invoke(sorted()) }
 
-        val first = runCatching { YouTubeRepo.search(query) }.getOrNull()
+        val first = runCatching { YouTubeRepo.search(query, skipYouTube = YouTubeRepo.youTubeResting) }.getOrNull()
         if (first != null) {
             var page: SearchPage = first
             for (round in 0 until rounds) {
@@ -158,7 +158,7 @@ object Episodes {
             emit()
         }
         // The uploader's channel usually has every episode, so look there too.
-        current.uploaderUrl?.takeIf { it.isNotBlank() }?.let { ch ->
+        current.uploaderUrl?.takeIf { it.isNotBlank() && !YouTubeRepo.youTubeResting }?.let { ch ->
             runCatching {
                 val cp = YouTubeRepo.channel(ch)
                 var vids = cp.videos; var nx = cp.next
@@ -173,11 +173,11 @@ object Episodes {
         }
         // Missing episodes: search each one by its number, in every source together (YouTube, Dailymotion, OK.ru,
         // VK, Odysee, archive.org). When one way of writing the name finds nothing, the next is tried. While YouTube
-        // is resting after a block, only the other sources are searched, so the extra searches don't keep it blocked.
+        // is resting after a block or was asked a lot, only the other sources are searched, so the extra searches don't keep it blocked.
         suspend fun lookFor(ep: Int) {
             for ((i, q) in episodeQueries(current.title, arabic, ep).withIndex()) {
                 // YouTube understands other spellings by itself, so only the first query goes to it.
-                runCatching { YouTubeRepo.search(q, skipYouTube = i > 0 || YouTubeRepo.youTubeResting) }.getOrNull()?.items?.forEach { consider(it, ep) }
+                runCatching { YouTubeRepo.search(q, skipYouTube = i > 0 || YouTubeRepo.saving) }.getOrNull()?.items?.forEach { consider(it, ep) }
                 if (ep in found()) break
             }
         }

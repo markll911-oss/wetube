@@ -39,6 +39,16 @@ input::placeholder { color: #A9BDBA; }
   <div id="auto" hidden><h2>الفتح مع وندوز</h2>
   <p class="note" id="autosay" role="status"></p>
   <button type="button" class="main" id="autokey"></button></div>
+  <div id="acc" hidden><h2>حساب يوتيوب</h2>
+  <p class="note">يستخدمه WeTube فقط عندما يرفض يوتيوب التشغيل بدون حساب. قد يوقف يوتيوب الحساب، فالأفضل حساب إضافي. تدخل من صفحة جوجل نفسها، ولا يرى WeTube كلمة المرور. يُحفظ الدخول على هذا الكمبيوتر فقط.</p>
+  <p id="accsay" role="status"></p>
+  <button type="button" class="main" id="acckey"></button></div>
+  <h2>فيديوهاتي</h2>
+  <p class="note">انسخ ملفات الفيديو إلى هذا المجلد، فتظهر في قسم «فيديوهاتي» على التلفاز: <bdi id="videos" dir="ltr"></bdi></p>
+  <h2>أفلامي</h2>
+  <p class="note">يعرض قسم «أفلامي» على التلفاز ملفات الفيديو من: <bdi id="movies" dir="ltr"></bdi>. لا يغيّر WeTube أي ملف على الهارد. يستطيع أي جهاز على شبكة البيت مشاهدتها.</p>
+  <form id="moviesform" hidden><input id="moviespath" aria-label="مجلد الأفلام" placeholder="مجلد آخر، مثل E:\Movies" dir="ltr" autocomplete="off" spellcheck="false"><button class="main">اختيار المجلد</button><button type="button" id="moviesauto" hidden>العودة إلى الهارد الخارجي</button></form>
+  <p id="moviessay" class="note" role="status"></p>
   <h2>صوت الافتتاح</h2>
   <p class="note">يعمل مع الشعار عند فتح WeTube على التلفاز. الأفضل ألا يزيد على 10 ثوانٍ.</p>
   <form id="sound"><button type="button" class="main" id="pick">تغيير الصوت</button><button type="button" id="hear">استماع</button><button type="button" id="none" hidden>إعادة الصوت الأصلي</button><input type="file" id="file" accept=".mp3,.m4a,.aac,.wav,.ogg,.opus,.mp4" hidden></form>
@@ -56,7 +66,8 @@ $('f').onsubmit = async e => {
   const r = await fetch('/api/select', { method: 'POST', body: $('link').value });
   $('sent').textContent = r.ok ? 'وصل إلى التلفاز. إن لم يبدأ الفيديو، فاضغط OK بالريموت.' : 'هذا الرابط غير مدعوم.';
 };
-let auto = null;
+let auto = null, signed = false;
+$('acckey').onclick = async () => { await fetch('/api/account', { method: 'POST', body: signed ? 'out' : 'in' }); };
 $('autokey').onclick = async () => { await fetch('/api/autostart', { method: 'POST', body: auto ? 'off' : 'on' }); };
 let opening = null; const audio = new Audio();
 const soundsay = t => $('soundsay').textContent = t;
@@ -75,6 +86,12 @@ $('app').onsubmit = async e => {
   e.preventDefault(); $('put').disabled = true; $('appsay').textContent = 'جارٍ الاتصال بالتلفاز…';
   await fetch('/api/app', { method: 'POST', body: JSON.stringify({ tv: $('tv').value, passphrase: $('pass').value }) }).catch(() => {});
 };
+const moviesFolder = async path => {
+  const r = await fetch('/api/movies-folder', { method: 'POST', body: path });
+  $('moviessay').textContent = r.ok ? 'تم. افتح «أفلامي» على التلفاز.' : 'لا يوجد مجلد بهذا العنوان.'; if (r.ok) $('moviespath').value = '';
+};
+$('moviesform').onsubmit = e => { e.preventDefault(); if ($('moviespath').value.trim()) moviesFolder($('moviespath').value); };
+$('moviesauto').onclick = () => moviesFolder('');
 async function poll() {
   try {
     const s = await (await fetch('/api/state')).json();
@@ -87,6 +104,15 @@ async function poll() {
     $('put').disabled = s.app.step === 'working'; if (s.app.step !== 'none') $('appsay').textContent = s.app.message;
     auto = s.autostart; $('auto').hidden = auto === null || !/^(localhost|127\.)/.test(location.hostname);
     $('autosay').textContent = auto ? 'WeTube يفتح وحده كلما فتحت الكمبيوتر، في نافذة مصغّرة.' : 'WeTube لا يفتح وحده. شغّل WeTube.bat كل مرة.'; $('autokey').textContent = auto ? 'إيقاف' : 'تشغيل';
+    $('movies').textContent = s.movies.join(' ، ') || 'لا يوجد هارد خارجي الآن'; $('moviesauto').hidden = !s.moviesFolder; $('moviesform').hidden = !/^(localhost|127\.)/.test(location.hostname);
+    const a = s.account; $('acc').hidden = !a || !/^(localhost|127\.)/.test(location.hostname);
+    if (a) {
+      signed = a.signedIn && a.step !== 'expired';
+      $('accsay').textContent = a.step === 'open' ? 'أكمل الدخول في النافذة التي فُتحت. ستُغلق وحدها عند الانتهاء.' : a.step === 'expired' ? 'انتهى الدخول. ادخل من جديد.' : signed ? 'تم الدخول. جرّب فيديو على التلفاز.'
+        : a.step === 'failed' ? 'لم تُفتح نافذة الدخول. جرّب مرة أخرى.' : a.step === 'closed' ? 'أُغلقت النافذة قبل اكتمال الدخول.' : 'لم تدخل بحساب.';
+      $('acckey').textContent = signed ? 'تسجيل الخروج' : 'الدخول بحساب يوتيوب'; $('acckey').disabled = a.step === 'open';
+    }
+    $('videos').textContent = s.videos;
     $('version').textContent = 'النسخة ' + s.version;
     opening = s.opening; $('none').hidden = !s.openingPicked; $('refused').hidden = !s.okRefused;
     if (s.devices.length) $('devices').textContent = s.devices.map(d => (d.tv ? 'التلفاز' : 'هاتف أو جهاز آخر') + ' (\u2066' + d.ip + '\u2069)').join('، ');
