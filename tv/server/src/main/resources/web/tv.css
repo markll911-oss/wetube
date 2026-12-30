@@ -81,6 +81,7 @@ h2 { font-size: 1.65rem; line-height: 1.4; margin-top: 1.3rem; }
 .card:focus .pic ~ * { transform: translateY(.75rem); }
 .pic { position: relative; display: block; width: 100%; padding-top: 56.25%; border-radius: 1.2rem; overflow: hidden; background: var(--s3); }
 .pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.pic img.in ~ svg { display: none; }
 .pic > svg { position: absolute; top: 50%; left: 50%; width: 6rem; height: 6rem; margin: -3rem; color: #6a6a6a; }
 .posters { display: grid; grid-template-columns: repeat(6, 1fr); align-items: start; gap: 1.8rem; padding: 1.7rem var(--edge) 1rem; }
 .posters .card { width: 100%; min-width: 0; }
