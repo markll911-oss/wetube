@@ -12,7 +12,7 @@ import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
 
 /** Shown on every page, so it is clear which copy answers. Raise it with each package. */
-const val VERSION = 27
+const val VERSION = 32
 
 private const val PORT = 8787
 
@@ -40,6 +40,7 @@ fun main(args: Array<String>) {
     }
     NewPipe.init(NewPipeDownloader(), Localization("ar", "SA"), ContentCountry("SA"))
     log("WeTube version $VERSION")
+    com.wetube.app.data.YouTubeRepo.log = log
     // The main port decides: a second copy must not start just because port 80 is free.
     if (!free(PORT)) {
         closeOlderCopies(log)
@@ -51,8 +52,9 @@ fun main(args: Array<String>) {
         return
     }
     val library = Library(File(dataFolder(), "library.json"))
-    val media = Media(log = log, wanted = { library.quality })
-    val api = Api(media, library, log, File(dataFolder(), "screens.json"), File(dataFolder(), "shows.json"))
+    val account = Account(File(dataFolder(), "account"), log).apply { prepare() }
+    val media = Media(log = log, wanted = { library.quality }, account = account)
+    val api = Api(media, library, log, File(dataFolder(), "screens.json"), File(dataFolder(), "shows.json"), Mine(videosFolder()), Movies(File(dataFolder(), "movies-folder.txt"), log, Posters(File(dataFolder(), "posters"), log)))
     Thread {
         // Right after Windows starts, the network is often not there yet.
         for (i in 1..60) if (quiet && homeAddresses().isEmpty()) Thread.sleep(1000)
@@ -63,11 +65,14 @@ fun main(args: Array<String>) {
     val awake = Awake(log).apply { start() }
     val startup = Startup.here(dataFolder(), log).apply { prepare() }
     val app = TvApp(File(dataFolder(), "tv-app.json"), { homeAddresses().map { "$it:$PORT" } }, log).apply { keepAlive() }
-    Server(listOf(PORT, WEB_PORT), media, api, Opening(dataFolder()), TvRemote(File(dataFolder(), "tv-remote.json"), log), app, ::homeAddresses, log, Pictures(File(dataFolder(), "pictures")), startup, awake::used).start()
+    Server(listOf(PORT, WEB_PORT), media, api, Opening(dataFolder()), TvRemote(File(dataFolder(), "tv-remote.json"), log), app, ::homeAddresses, log, Pictures(File(dataFolder(), "pictures")), startup, awake::used, account).start()
     log("WeTube started: " + homeAddresses().joinToString { "http://$it:$PORT" })
     if (!quiet) openSetup()
     Thread.currentThread().join()
 }
+
+/** On Windows a folder beside the viewer's other videos; elsewhere with WeTube's own files. */
+private fun videosFolder() = if (System.getProperty("os.name").startsWith("Windows")) File(System.getProperty("user.home"), "Videos/WeTube") else File(dataFolder(), "videos")
 
 /** Outside the program's folder, so a new version keeps the lists. */
 private fun dataFolder() = File(System.getenv("APPDATA") ?: System.getProperty("user.home"), "WeTube-TV").apply { mkdirs() }

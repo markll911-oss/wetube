@@ -3,12 +3,17 @@ import com.wetube.app.data.Channel
 import com.wetube.app.data.SourceStatus
 import com.wetube.app.net.Http
 import com.wetube.tv.Pictures
+import com.wetube.tv.Posters
+import com.wetube.tv.Subtitles
 import com.wetube.tv.Api
 import com.wetube.tv.Buttons
 import com.wetube.tv.Caption
 import com.wetube.tv.Captions
 import com.wetube.tv.Library
 import com.wetube.tv.Media
+import com.wetube.tv.ExternalDisks
+import com.wetube.tv.Mine
+import com.wetube.tv.Movies
 import com.wetube.tv.Opening
 import com.wetube.tv.Producer
 import com.wetube.tv.TvApp
@@ -74,10 +79,21 @@ class FakeYouTube {
         http.start()
     }
     /** Answers for Dailymotion, so the app's own search, grouping and channel code runs; every other site is out of reach. */
+    val asked = java.util.concurrent.CopyOnWriteArrayList<String>(); @Volatile var offline = false
     val translated = java.util.concurrent.atomic.AtomicInteger(); @Volatile var last = System.getenv("LAST")?.toInt() ?: 12; @Volatile var noTranslate = false; @Volatile var tubeTranslates = false
     fun web() = okhttp3.Interceptor { c ->
         val u = c.request().url
         if (u.host == "127.0.0.1") return@Interceptor c.proceed(c.request())
+        if (u.host.endsWith("wikipedia.org")) {
+            val q = u.queryParameter("gsrsearch")!!; asked += q; if (offline) throw java.io.IOException("no internet")
+            fun page(i: Int, title: String, about: String, pic: Boolean = true) = JSONObject().put("index", i).put("title", title).put("description", about).apply { if (pic) put("thumbnail", JSONObject().put("source", "https://upload.wikimedia.org/$i/${title.hashCode()}.jpg")) }
+            val pages = if ("Matrix" in q) listOf(page(3, "The Matrix", "1999 film by the Wachowskis"), page(1, "The Matrix (franchise)", "American media franchise"), page(2, "The Matrix Reloaded", "2003 film")) else if ("Heat" in q) listOf(page(1, "Heat (1986 film)", "1986 film")) else emptyList()
+            return@Interceptor Response.Builder().request(c.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK").body(JSONObject().put("query", JSONObject().put("pages", JSONArray(pages))).toString().toResponseBody("application/json".toMediaType())).build()
+        }
+        if (u.host == "upload.wikimedia.org") {
+            val i = java.awt.image.BufferedImage(600, 900, 1).apply { createGraphics().run { color = java.awt.Color.getHSBColor((u.hashCode() and 255) / 255f, .6f, .6f); fillRect(0, 0, 600, 900); color = java.awt.Color.WHITE; for (k in 0..20) drawLine(k * 30, 0, 600 - k * 20, 900); dispose() } }
+            return@Interceptor Response.Builder().request(c.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK").body(java.io.ByteArrayOutputStream().also { javax.imageio.ImageIO.write(i, "jpg", it) }.toByteArray().toResponseBody(null)).build()
+        }
         if (u.host == "i.ytimg.com") { // a picture of its own for each address
             val i = java.awt.image.BufferedImage(1280, 720, 1).apply { createGraphics().run { color = java.awt.Color.getHSBColor((u.hashCode() and 255) / 255f, .6f, .7f); fillRect(0, 0, 1280, 720); color = java.awt.Color.WHITE; for (k in 0..40) drawLine(k * 32, 0, 1280 - k * 20, 720); dispose() } }
             return@Interceptor Response.Builder().request(c.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK").body(java.io.ByteArrayOutputStream().also { javax.imageio.ImageIO.write(i, "jpg", it) }.toByteArray().toResponseBody(null)).build()
@@ -138,12 +154,15 @@ class ServerTest {
     private val showsFile = File.createTempFile("shows", ".json").apply { delete() }
     private var tvs = emptyList<String>()
     private val folder = java.nio.file.Files.createTempDirectory("opening").toFile()
+    private val disk = java.nio.file.Files.createTempDirectory("disk").toFile()
+    private var disks = listOf(disk)
+    private val videos = java.nio.file.Files.createTempDirectory("videos").toFile()
     private val main = media { if (it == "blockedVid0") throw IllegalStateException("Sign in") else yt.info(it) }
     init { SourceStatus.onlyYouTube = false; Http.interceptors.clear(); Http.interceptors += yt.web(); forget() }
     /** Searches are kept for ten minutes, which would carry one test's series into the next. */
     private fun forget() = com.wetube.app.data.YouTubeRepo::class.java.getDeclaredField("searchCache").apply { isAccessible = true }.get(com.wetube.app.data.YouTubeRepo).let { (it as MutableMap<*, *>).clear() }
     private val tvApp = TvApp(File(folder, "tv-app.json"), { emptyList() }, {})
-    private val server = Server(listOf(0), main, Api(main, Library(file), {}, null, showsFile), Opening(folder), TvRemote(File(folder, "tv.json"), {}) { tvs }, tvApp, { listOf("192.168.1.5") }, {}).apply { start() }
+    private val server = Server(listOf(0), main, Api(main, Library(file), {}, null, showsFile, Mine(videos), Movies(File(folder, "movies-folder.txt"), posters = Posters(File(folder, "posters"))) { disks }), Opening(folder), TvRemote(File(folder, "tv.json"), {}) { tvs }, tvApp, { listOf("192.168.1.5") }, {}).apply { start() }
     private val client = HttpClient.newHttpClient()
     private fun call(path: String, body: String? = null, range: String? = null, origin: String? = null): HttpResponse<ByteArray> {
         val b = HttpRequest.newBuilder(URI("http://127.0.0.1:${server.port}$path"))
@@ -171,6 +190,119 @@ class ServerTest {
         assertEquals("sidx", r.body().copyOfRange(4, 8).toString(Charsets.US_ASCII))
         assertTrue(yt.requests.all { it.startsWith("POST") && "range=793-892" in it && "rn=" in it }, yt.requests.toString())
         assertEquals(762654, call(video).body().size)
+    }
+
+    @Test fun filmsOfTheDiskInTheirFolders() {
+        fun put(path: String) = File(disk, path).apply { parentFile.mkdirs(); writeBytes(byteArrayOf(1, 2, 3)) }
+        fun list(dir: String = "", again: Int = 1) = items(json("/api/movies?dir=$dir&again=$again"))
+        fun shown(l: List<JSONObject>) = l.map { if (it.has("folder")) it.getString("name") + "/" + it.getInt("count") else it.getString("title") }
+        put("أفلام/The.Matrix.1999.1080p.BluRay.x264-GRP/The.Matrix.1999.1080p.BluRay.x264-GRP.mkv"); put("أفلام/The.Matrix.1999.1080p.BluRay.x264-GRP/sample.mkv"); put("أفلام/The.Matrix.1999.1080p.BluRay.x264-GRP/info.txt")
+        put("أفلام/The Sound of Music (1965).mp4"); put("\$RECYCLE.BIN/x.mp4"); put(".Trash/x.mp4"); put("empty/y.txt")
+        // Only one folder with films: its content is the first screen.
+        assertEquals(listOf("The Matrix (1999)", "The Sound of Music (1965)"), shown(list()))
+        put("مسلسلات/ليلى/الموسم 1/Leila.S01E02.720p.mkv"); put("مسلسلات/ليلى/الموسم 1/Leila.S01E10.720p.mkv")
+        val top = list(); assertEquals(listOf("أفلام/2", "الموسم 1/2"), shown(top))
+        val films = list(top[0].getString("folder"), 0); val eps = list(top[1].getString("folder"), 0)
+        assertEquals(listOf("Leila S01E02", "Leila S01E10"), shown(eps))
+        fun next(v: JSONObject) = items(json("/api/next", JSONObject().put("item", v))).map { it.getString("title") }
+        assertEquals(listOf("Leila S01E10"), next(eps[0])); assertEquals(emptyList(), next(films[0]))
+        val link = json("/api/play", JSONObject().put("item", films[1])).getString("mp4"); assertContentEquals(byteArrayOf(1, 2, 3), call(link).body())
+        // A film is no song, whatever its name.
+        json("/api/change", JSONObject().put("op", "progress").put("url", films[1].getString("url")).put("title", films[1].getString("title")).put("pos", 600_000).put("dur", 9_000_000))
+        assertEquals(1, json("/api/library").getJSONArray("progress").length()); assertTrue(Library(file).toJson().getJSONArray("progress").length() == 1)
+        // The folder named on the computer takes the disk's place.
+        assertEquals(400, call("/api/movies-folder", File(disk, "nowhere").path).statusCode())
+        assertEquals(200, call("/api/movies-folder", File(disk, "مسلسلات").path).statusCode()); assertEquals(shown(eps), shown(list(again = 0)))
+        assertEquals(200, call("/api/movies-folder", "").statusCode()); assertEquals(shown(top), shown(list(again = 0)))
+        // Pulled out: nothing is left of it, and the reason is told.
+        disks = emptyList(); assertEquals(0, list(again = 0).size)
+        disk.deleteRecursively(); assertEquals(502, call("/api/play", JSONObject().put("item", films[1]).toString()).statusCode()); assertEquals(404, call(link).statusCode())
+    }
+
+    /** Only on Windows, where the disks are asked for. */
+    @Test fun windowsTellsHowADiskIsConnected() {
+        if (!System.getProperty("os.name").startsWith("Windows")) return
+        val told = File.listRoots().associate { it.path to ExternalDisks.bus(it.path.take(2)) }
+        println("disks: $told"); assertTrue(told.getValue("C:\\") >= 0, told.toString())
+        assertTrue(ExternalDisks.find(::println).none { it.path == "C:\\" })
+        val m = Movies(File(folder, "chosen.txt")); assertTrue(m.choose("c")); assertEquals("C:\\", m.folder()); assertEquals(listOf(File("C:\\")), m.roots())
+    }
+
+    @Test fun filmPosters() {
+        fun put(path: String, data: ByteArray = byteArrayOf(1)) = File(disk, path).apply { parentFile.mkdirs(); writeBytes(data) }
+        val own = java.io.ByteArrayOutputStream().also { javax.imageio.ImageIO.write(java.awt.image.BufferedImage(40, 60, 1), "png", it) }.toByteArray()
+        put("The Matrix (1999)/matrix.mkv"); put("Heat.1995.1080p.mkv"); put("Home/cover.png", own); put("Home/x.mkv"); put("زواج أحمد.mp4")
+        val films = items(json("/api/movies?dir=&again=1")).associateBy { it.getString("title") }
+        assertEquals(setOf("The Matrix (1999)", "Heat (1995)", "x", "زواج أحمد"), films.keys)
+        fun poster(t: String) = call(films.getValue(t).getString("thumb"))
+        assertEquals(200, poster("The Matrix (1999)").statusCode()); assertEquals(500, javax.imageio.ImageIO.read(poster("The Matrix (1999)").body().inputStream()).width)
+        // Another film of the same name is no answer, and neither question is asked twice.
+        assertEquals(404, poster("Heat (1995)").statusCode()); assertEquals(404, poster("Heat (1995)").statusCode())
+        assertContentEquals(own, poster("x").body())
+        // What may be a family's own video is never looked up.
+        assertEquals("", films.getValue("زواج أحمد").getString("thumb")); assertEquals(listOf("The Matrix 1999 film", "Heat 1995 film"), yt.asked.toList())
+        yt.offline = true; put("Dune.2021.mkv"); put("Alien.1979.mkv")
+        for (f in items(json("/api/movies?dir=&again=1")).filter { "Dune" in it.getString("title") || "Alien" in it.getString("title") }) assertEquals(404, call(f.getString("thumb")).statusCode())
+        assertEquals(3, yt.asked.size)
+    }
+
+    @Test fun postersFitTheirFilm() {
+        assertTrue(Posters.fits("Dune", 2021, "Dune (2021 film)", "2021 film by Denis Villeneuve")); assertFalse(Posters.fits("Dune", 2021, "Dune (1984 film)", "1984 film by David Lynch"))
+        assertFalse(Posters.fits("Dune", 2021, "Dune (novel)", "1965 novel by Frank Herbert")); assertTrue(Posters.fits("الفيل الأزرق", 2014, "الفيل الأزرق (فيلم)", "فيلم أُنتج عام 2014"))
+        assertFalse(Posters.fits("Alien", null, "Aliens (film)", "1986 film")); assertTrue(Posters.fits("Fast and Furious", 2009, "Fast & Furious (2009 film)", "2009 film by Justin Lin"))
+    }
+
+    /** With LIVE set, asks the real Wikipedia; for a machine that reaches it. */
+    @Test fun livePosters() {
+        if (System.getenv("LIVE") == null) return
+        Http.interceptors.clear(); val p = Posters(File(folder, "live"), ::println)
+        val got = listOf("The Matrix (1999)", "Inception (2010)", "Dune (2021)", "Titanic (1997)", "Mission Impossible Fallout (2018)", "Gladiator", "الفيل الأزرق (2014)", "Spider-Man (2002)", "Dangal (2016)", "Heat (1995)").associateWith { p.get(it)?.let { d -> javax.imageio.ImageIO.read(d.inputStream()).let { i -> "${i.width}x${i.height}" } } }
+        println("posters: $got"); assertTrue(got.values.count { it != null } >= 7, got.toString())
+    }
+
+    @Test fun subtitlesBesideAFilm() {
+        fun put(path: String, data: ByteArray = byteArrayOf(1)) = File(disk, path).apply { parentFile.mkdirs(); writeBytes(data) }
+        fun srt(line: String) = "1\r\n00:00:01,500 --> 00:00:03,000\r\n<i>$line</i>\r\n\r\n2\r\n01:00:04,000 --> 01:00:05,000\r\n{\\an8}$line\r\nثاني\r\n"
+        put("A/The.Matrix.1999.1080p.mkv"); put("A/The.Matrix.1999.1080p.en.srt", srt("Hello").toByteArray()); put("A/anything.srt", srt("مرحبا بكم").toByteArray(java.nio.charset.Charset.forName("windows-1256")))
+        put("A/Subs/2_French.srt", srt("Bonjour").toByteArray()); put("A/notes.txt")
+        put("B/Leila.S01E01.720p.mkv"); put("B/Leila.S01E02.720p.mkv"); put("B/Leila.S01E02.srt", ("\uFEFF" + srt("السلام")).toByteArray()); put("B/other.srt", srt("x").toByteArray())
+        fun captions(v: JSONObject) = items(json("/api/captions?url=" + enc(v.getString("url"))))
+        fun cues(v: JSONObject, c: JSONObject) = json("/api/caption?url=${enc(v.getString("url"))}&i=${c.getInt("i")}&to=${c.getString("to")}").getJSONArray("cues")
+        val top = items(json("/api/movies?dir=&again=1")); val film = top.first { it.has("url") }
+        val all = captions(film); assertEquals(listOf("ar", "en", "fr"), all.map { it.getString("lang") }); assertTrue(all.all { it.getString("to").isEmpty() })
+        assertEquals("[[1.5,3,\"مرحبا بكم\"],[3604,3605,\"مرحبا بكم\\nثاني\"]]", cues(film, all[0]).toString())
+        val eps = items(json("/api/movies?dir=" + top.first { it.has("folder") }.getString("folder")))
+        assertEquals(0, captions(eps[0]).size); assertEquals(listOf("ar"), captions(eps[1]).map { it.getString("lang") }); assertEquals("السلام", cues(eps[1], captions(eps[1])[0]).getJSONArray(0).getString(2))
+        // Only English: an Arabic translation is offered, as for other videos.
+        File(disk, "A/anything.srt").delete(); val c = captions(film)[0]; assertEquals("ar", c.getString("to")); assertEquals("عربي Hello", cues(film, c).getJSONArray(0).getString(2))
+    }
+
+    @Test fun filmTitles() {
+        for ((a, b) in listOf("1917.2019.720p.WEB-DL" to "1917 (2019)", "2012" to "2012", "Blade Runner 2049 (2017) [2160p]" to "Blade Runner 2049 (2017)", "فيلم_الفيل_الأزرق" to "فيلم الفيل الأزرق", "Mr. Bean" to "Mr. Bean", "Spider-Man.2002.BRRip" to "Spider-Man (2002)", "Web" to "Web",
+            "Blade Runner 2049" to "Blade Runner 2049", "2001.A.Space.Odyssey.1968.REMASTERED.1080p.BluRay" to "2001 A Space Odyssey (1968)", "[YTS.MX] Dune (2021) [1080p]" to "Dune (2021)", "www.site.com - Heat.1995.720p" to "Heat (1995)", "فيلم الفيل الأزرق 2014 مترجم كامل HD" to "فيلم الفيل الأزرق (2014)", "Wonder.Woman.1984.2020.WEB-DL" to "Wonder Woman 1984 (2020)"))
+            assertEquals(b, Movies.title(a))
+    }
+
+    @Test fun ownFilesPlayInOrderAndNothingElseIsHandedOut() {
+        val data = ByteArray(1000) { it.toByte() }
+        File(videos, "رحلة 10.mkv").writeBytes(data); File(videos, "رحلة 2.mp4").writeBytes(data); File(videos, "notes.txt").writeText("x"); File(videos, ".hidden.mp4").writeText("x")
+        File(videos, "مسلسل").mkdir(); File(videos, "مسلسل/الحلقة 1.AVI").writeBytes(data)
+        val groups = json("/api/mine").getJSONArray("groups").map { it as JSONObject }
+        assertEquals(listOf("", "مسلسل"), groups.map { it.getString("name") })
+        val (two, ten) = items(groups[0]); assertEquals(listOf("رحلة 2", "رحلة 10"), listOf(two, ten).map { it.getString("title") }); assertEquals(2, items(groups[0]).size)
+        val asked = yt.requests.size
+        val p = json("/api/play", JSONObject().put("item", two)); assertFalse(p.getBoolean("episode"))
+        val link = p.getString("mp4"); assertTrue(link.endsWith(".mp4"))
+        val all = call(link); assertEquals(200, all.statusCode()); assertContentEquals(data, all.body()); assertEquals("video/mp4", all.headers().firstValue("Content-Type").get())
+        val part = call(link, range = "bytes=100-199"); assertEquals(206, part.statusCode()); assertContentEquals(data.copyOfRange(100, 200), part.body()); assertEquals("bytes 100-199/1000", part.headers().firstValue("Content-Range").get())
+        assertContentEquals(data.copyOfRange(990, 1000), call(link, range = "bytes=-10").body()); assertContentEquals(data.copyOfRange(990, 1000), call(link, range = "bytes=990-").body())
+        assertEquals(416, call(link, range = "bytes=1000-").statusCode())
+        assertEquals(listOf("رحلة 10"), items(json("/api/next", JSONObject().put("item", two))).map { it.getString("title") })
+        // An episode's file name is not searched for on the internet.
+        assertEquals(0, items(json("/api/next", JSONObject().put("item", items(groups[1])[0]))).size); assertEquals(asked, yt.requests.size)
+        for (bad in listOf("/file/..%2Fnotes.txt", "/file/notes.txt", "/file/")) assertEquals(404, call(bad).statusCode())
+        File(videos, "رحلة 2.mp4").delete()
+        assertEquals(404, call(link).statusCode()); assertEquals(502, call("/api/play", JSONObject().put("item", two).toString()).statusCode())
     }
 
     @Test fun reportsWhenYouTubeRefuses() {
@@ -348,6 +480,31 @@ class ServerTest {
         Thread.sleep(1200); assertTrue(asked.size <= 9, "asks YouTube little: $asked")
     }
 
+    @Test fun aRefusalMakesYouTubeRest() {
+        val repo = com.wetube.app.data.YouTubeRepo; val asked = com.wetube.app.net.Asked
+        try {
+            repo.noteWorks(); asked.forget()
+            var tries = 0; var loads = 0
+            val m = Media({ loads++; val e = IllegalStateException("LOGIN_REQUIRED: not a bot"); repo.noteError(e); throw e }, { tries++; throw IllegalStateException("LOGIN_REQUIRED: not a bot") })
+            assertFails { m.resolve("aqz-KE-bpKQ") }; assertEquals(1, tries); assertEquals(1, loads)
+            assertTrue(repo.youTubeResting); assertTrue(repo.saving)
+            // The viewer tries again: one quick request, and the rest does not grow.
+            val until = repo.blockedUntil
+            assertFails { m.resolve("aqz-KE-bpKQ", again = true) }; assertEquals(2, tries); assertEquals(1, loads); assertEquals(until, repo.blockedUntil)
+            m.warm("aqz-KE-bp11"); m.warm("aqz-KE-bp12", sure = false); Thread.sleep(200); assertEquals(2, tries)
+            // Refused again after the rest: a longer one.
+            repo.blockedUntil = 0; repo.noteError(IllegalStateException("not a bot")); assertTrue(repo.blockedUntil - System.currentTimeMillis() > 50 * 60_000)
+            repo.noteWorks(); assertFalse(repo.saving)
+            // Resting on many videos asks for only a few.
+            var guesses = 0
+            val g = Media({ yt.info(it) }, { guesses++; yt.producer(10) })
+            for (i in 10..29) { g.warm("aqz-KE-bp$i", sure = false); Thread.sleep(60) }
+            Thread.sleep(300); assertTrue(guesses in 1..5, "$guesses")
+            repeat(200) { asked.count("www.youtube.com"); asked.count("rr1.googlevideo.com") }
+            assertEquals(200, asked.lastHour()); assertTrue(repo.saving); assertFalse(repo.youTubeResting)
+        } finally { repo.noteWorks(); asked.forget() }
+    }
+
     @Test fun playsBeforeTheDetailsAreKnown() {
         var loads = 0
         val m = Media({ loads++; yt.info(it) }, { yt.producer(10) }, wanted = { 480 })
@@ -458,5 +615,5 @@ fun main() {
     val media = Media({ if (slow) Thread.sleep(2200); if (it.startsWith("blocked")) error("Sign in") else yt.info(it) }, { if (slow) Thread.sleep(450); if (it.startsWith("blocked")) error("Sign in"); yt.producer(seconds) }, ::println, { library.quality })
     // DEVTV: a stand-in TV in Developer Mode too, passphrase 7B2F1A.
     val dev = System.getenv("DEVTV")?.let { FakeDevTv(java.nio.file.Files.createTempDirectory("devtv").toFile()) }
-    Server((System.getenv("PORT")?.toInt() ?: 8799).let { if (System.getenv("PICS") != null) listOf(it, it + 1) else listOf(it) }, media, Api(media, library, ::println, null, System.getenv("SHOWS")?.let(::File)).also { if (System.getenv("WATCH") != null) it.watchShows() }, Opening(File(System.getenv("OPENING") ?: "/tmp/wetube-opening")), TvRemote(File(System.getenv("OPENING") ?: "/tmp/wetube-opening", "tv.json"), ::println) { door }, TvApp(File("/tmp/wetube-tvapp-${ProcessHandle.current().pid()}.json"), { emptyList() }, ::println, dev?.sshPort ?: 1, dev?.keyPort ?: 1, dev?.renewAt ?: "http://127.0.0.1:1/"), { listOf("192.168.1.5") }, ::println, System.getenv("PICS")?.let { Pictures(File(it)) }).start(); Thread.currentThread().join()
+    Server((System.getenv("PORT")?.toInt() ?: 8799).let { if (System.getenv("PICS") != null) listOf(it, it + 1) else listOf(it) }, media, Api(media, library, ::println, null, System.getenv("SHOWS")?.let(::File), System.getenv("MINE")?.let { Mine(File(it)) }, Movies(File("/tmp/wetube-movies-folder.txt"), ::println, Posters(File("/tmp/wetube-posters"))) { listOfNotNull(System.getenv("DISK")?.let(::File)?.takeIf { it.isDirectory }) }).also { if (System.getenv("WATCH") != null) it.watchShows() }, Opening(File(System.getenv("OPENING") ?: "/tmp/wetube-opening")), TvRemote(File(System.getenv("OPENING") ?: "/tmp/wetube-opening", "tv.json"), ::println) { door }, TvApp(File("/tmp/wetube-tvapp-${ProcessHandle.current().pid()}.json"), { emptyList() }, ::println, dev?.sshPort ?: 1, dev?.keyPort ?: 1, dev?.renewAt ?: "http://127.0.0.1:1/"), { listOf("192.168.1.5") }, ::println, System.getenv("PICS")?.let { Pictures(File(it)) }).start(); Thread.currentThread().join()
 }

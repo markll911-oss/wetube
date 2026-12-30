@@ -200,12 +200,34 @@ object YouTubeRepo {
     @Volatile var blockedUntil = 0L
     val youTubeResting get() = System.currentTimeMillis() < blockedUntil
 
-    /** Called with any YouTube error: a "sign in / not a bot" refusal starts a 30-minute rest. */
-    fun noteError(e: Throwable?) {
+    /**
+     * Resting, or asked a lot within the hour: only what the viewer opens goes to YouTube then, nothing on a guess.
+     * YouTube publishes no limit; this one is well above an evening of plain watching.
+     */
+    val saving get() = youTubeResting || com.wetube.app.net.Asked.lastHour() >= MANY
+    private const val MANY = 200
+    private const val REST = 30 * 60 * 1000L
+    @Volatile private var rest = REST
+    @Volatile var log: (String) -> Unit = {}
+
+    fun isRefusal(e: Throwable?): Boolean {
         val m = (e?.message ?: "") + (e?.cause?.message ?: "")
-        if (m.contains("not a bot", true) || m.contains("LOGIN_REQUIRED") || m.contains("429") || m.contains("Too Many Requests", true))
-            blockedUntil = System.currentTimeMillis() + 30 * 60 * 1000
+        return m.contains("not a bot", true) || m.contains("LOGIN_REQUIRED") || m.contains("429") || m.contains("Too Many Requests", true)
     }
+
+    /**
+     * Called with any YouTube error: a "sign in / not a bot" refusal starts a rest of 30 minutes, and each further one
+     * after it is twice as long, up to 4 hours. The viewer's own tries during a rest do not make it longer.
+     */
+    @Synchronized fun noteError(e: Throwable?) {
+        if (!isRefusal(e) || youTubeResting) return
+        blockedUntil = System.currentTimeMillis() + rest
+        log("youtube refuses this home: background requests rest for ${rest / 60_000} min, ${com.wetube.app.net.Asked.lastHour()} requests in the last hour")
+        rest = minOf(rest * 2, 8 * REST)
+    }
+
+    /** YouTube gave a video again. */
+    @Synchronized fun noteWorks() { blockedUntil = 0; rest = REST }
 
     /** [skipYouTube]: search only the other sources (used for background lookups while YouTube is resting). */
     suspend fun search(query: String, filter: SearchFilter = SearchFilter(), skipYouTube: Boolean = false): SearchPage {
@@ -300,6 +322,7 @@ object YouTubeRepo {
             infoCache[url]?.let { (t, info) -> if (now - t < 60 * 60 * 1000) return info }
         }
         val info = try { StreamInfo.getInfo(yt, url) } catch (e: Exception) { noteError(e); throw e }
+        noteWorks()
         // Keep the cache small: drop expired entries, then the oldest ones past 30 videos.
         infoCache.entries.removeIf { now - it.value.first >= 60 * 60 * 1000 }
         while (infoCache.size >= 30) infoCache.entries.minByOrNull { it.value.first }?.let { infoCache.remove(it.key) } ?: break

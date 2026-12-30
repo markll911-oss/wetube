@@ -39,7 +39,7 @@ object Producer {
             r.getObject("videoDetails").getString("title", ""), r.getObject("videoDetails").getString("lengthSeconds")?.toLongOrNull() ?: 0, r.getObject("videoDetails").getBoolean("isLive"))
     }
 
-    private fun usable(formats: List<Any?>) = formats.filterIsInstance<JsonObject>()
+    internal fun usable(formats: List<Any?>) = formats.filterIsInstance<JsonObject>()
             .filter { it.has("url") && it.has("initRange") && it.has("indexRange") && !it.getBoolean("isDrc") }
             // Dubbed videos list every language: keep the original one.
             .filter { !it.has("audioTrack") || it.getObject("audioTrack").getBoolean("audioIsDefault") }

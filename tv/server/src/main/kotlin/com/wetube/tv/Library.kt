@@ -52,7 +52,7 @@ class Library(private val file: File) {
         o.optJSONArray("progress")?.forEach { e -> e as JSONArray; progress[e.getString(0)] = e.getLong(1) to e.getDouble(2) }
         // Kept by versions before 22, which did not tell songs apart.
         val titles = history.associate { it.url to it.title }
-        progress.entries.removeIf { (url, p) -> val title = titles[url]; val ms = if (p.first > 0) (p.first / p.second).toLong() else 0; if (title != null) Songs.isSong(title, ms) else ms in 1 until SHORT }
+        progress.entries.removeIf { (url, p) -> val title = titles[url]; val ms = if (p.first > 0) (p.first / p.second).toLong() else 0; if (Mine.owns(url)) false else if (title != null) Songs.isSong(title, ms) else ms in 1 until SHORT }
         o.optJSONArray("follows")?.forEach { e -> e as JSONArray; follows[e.getString(0)] = VideoItem.fromJson(e.getJSONObject(1)) }
         o.optJSONObject("settings")?.let { s -> english = s.optBoolean("english"); accent = s.optInt("accent"); autoplay = s.optBoolean("autoplay", true); quality = s.optInt("quality"); captions = s.optString("captions"); preview = s.optString("preview"); light = s.optBoolean("light") }
         searches = o.optJSONArray("searches")?.map { it.toString() }.orEmpty()
@@ -108,7 +108,7 @@ class Library(private val file: File) {
             "watched" -> item().let { v -> history = (listOf(v) + history.filterNot { it.url == v.url }).take(100) }
             "progress" -> o.getString("url").let { url ->
                 val title = o.optString("title").ifEmpty { history.firstOrNull { it.url == url }?.title }
-                if (title != null && Songs.isSong(title, o.getLong("dur"), o.optBoolean("music"))) progress.remove(url) else watched(url, o.getLong("pos"), o.getLong("dur"))
+                if (title != null && !Mine.owns(url) && Songs.isSong(title, o.getLong("dur"), o.optBoolean("music"))) progress.remove(url) else watched(url, o.getLong("pos"), o.getLong("dur"))
             }
             "follows" -> { follows.remove(o.getString("url")); follows[o.getString("url")] = item(); while (follows.size > 40) follows.remove(follows.keys.first()) }
             // Out of "continue watching": the video, or all watched episodes of its series.

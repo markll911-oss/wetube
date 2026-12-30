@@ -108,7 +108,7 @@ class Shows(private val file: File?, private val log: (String) -> Unit, private 
 
     /** Those whose turn it is: a series that stopped growing a month ago is asked for once a day. */
     @Synchronized fun due(now: Long = System.currentTimeMillis()) = shows.filter { s ->
-        now - s.asked > if (!s.complete) 10 * MINUTE else if (now - s.grown > 30 * 24 * 60 * MINUTE) 24 * 60 * MINUTE else 3 * 60 * MINUTE }
+        now - s.asked > if (!s.complete) 60 * MINUTE else if (now - s.grown > 30 * 24 * 60 * MINUTE) 24 * 60 * MINUTE else 3 * 60 * MINUTE }
 
     /** For a folder that is being opened. */
     fun stale(s: Show) = !s.busy && System.currentTimeMillis() - s.asked > 10 * MINUTE

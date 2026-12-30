@@ -28,7 +28,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 /** What the TV's screens ask for. Searching and grouping is the Android app's own code; this only passes it on. */
-class Api(private val media: Media, val library: Library, private val log: (String) -> Unit, private val keptFile: File? = null, showsFile: File? = null) {
+class Api(private val media: Media, val library: Library, private val log: (String) -> Unit, private val keptFile: File? = null, showsFile: File? = null, val mine: Mine? = null, val movies: Movies? = null) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /** The saved series. A new episode also becomes the one to go on with, for whoever finished the one before. */
@@ -38,10 +38,14 @@ class Api(private val media: Media, val library: Library, private val log: (Stri
     /** Looks for new episodes while the program runs, one series after another so YouTube is not asked too much. */
     fun watchShows() { scope.launch {
         while (true) {
-            for (s in shows.due()) if (!YouTubeRepo.youTubeResting) { shows.refresh(s); kotlinx.coroutines.delay(15_000) }
+            for (s in shows.due()) if (!YouTubeRepo.saving) { shows.refresh(s); kotlinx.coroutines.delay(15_000) }
             kotlinx.coroutines.delay(5 * 60_000)
         }
     } }
+
+    /** The viewer's own file [url], from the films or the videos folder. */
+    fun own(url: String): File? = mine?.file(url) ?: movies?.file(url)
+    private fun afterOwn(url: String) = mine?.after(url).orEmpty().ifEmpty { movies?.after(url).orEmpty() }
 
     private fun mine() = library.toJson().put("shows", shows.list())
 
@@ -83,7 +87,7 @@ class Api(private val media: Media, val library: Library, private val log: (Stri
     private val loading: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     /**
-     * Keeps an answer that has videos. For ten minutes it is given as it is; for a day it is given at once too, and
+     * Keeps an answer that has videos. For an hour it is given as it is; for a day it is given at once too, and
      * a newer one is fetched behind it, so a screen never waits for YouTube when there is something to show.
      */
     private suspend fun keep(key: String, load: suspend () -> List<VideoItem>): JSONObject {
@@ -96,8 +100,8 @@ class Api(private val media: Media, val library: Library, private val log: (Stri
         }
         val old = kept[key]
         val age = System.currentTimeMillis() - (old?.at ?: 0)
-        if (old == null || age > DAY) return fresh()
-        if (age > 10 * 60_000 && loading.add(key)) scope.launch { try { fresh() } catch (e: Exception) { log("$key: $e") } finally { loading.remove(key) } }
+        if (old == null || age > DAY && !YouTubeRepo.youTubeResting) return fresh()
+        if (age > 60 * 60_000 && !YouTubeRepo.saving && loading.add(key)) scope.launch { try { fresh() } catch (e: Exception) { log("$key: $e") } finally { loading.remove(key) } }
         return old.value
     }
 
@@ -143,9 +147,11 @@ class Api(private val media: Media, val library: Library, private val log: (Stri
                 val item = VideoItem.fromJson(b.getJSONObject("item")); val p = media.details(checkNotNull(Media.videoId(item.url)))
                 describe(full(p, item)).put("music", p.music).put("related", beside(p))
             }
-            "warm" -> { Media.videoId(arg("url"))?.takeIf { "youtu" in arg("url") }?.let(media::warm); JSONObject() }
-            "captions" -> JSONObject().put("items", Media.videoId(arg("url"))?.takeIf { "youtu" in arg("url") }?.let { Captions.list(media.details(it).captions, Settings.isEnglish) } ?: JSONArray())
-            "caption" -> JSONObject().put("cues", Captions.read(media.details(checkNotNull(Media.videoId(arg("url")))).captions[arg("i").toInt()], arg("to"), log))
+            "movies" -> movies?.list(arg("dir"), arg("again") == "1") ?: JSONObject().put("items", JSONArray())
+            "mine" -> mine?.list() ?: JSONObject().put("groups", JSONArray())
+            "warm" -> { Media.videoId(arg("url"))?.takeIf { "youtu" in arg("url") }?.let { media.warm(it, sure = arg("sure") == "1") }; JSONObject() }
+            "captions" -> if (Mine.owns(arg("url"))) JSONObject().put("items", Captions.list(own(arg("url"))?.let(Subtitles::of).orEmpty(), Settings.isEnglish)) else JSONObject().put("items", Media.videoId(arg("url"))?.takeIf { "youtu" in arg("url") }?.let { Captions.list(media.details(it).captions, Settings.isEnglish) } ?: JSONArray())
+            "caption" -> JSONObject().put("cues", Captions.read((if (Mine.owns(arg("url"))) Subtitles.of(checkNotNull(own(arg("url"))) { "no file" }) else media.details(checkNotNull(Media.videoId(arg("url")))).captions)[arg("i").toInt()], arg("to"), log))
             else -> null
         }
     }
@@ -230,7 +236,7 @@ class Api(private val media: Media, val library: Library, private val log: (Stri
     private fun series(seed: VideoItem): JSONObject {
         shows.of(seed)?.let { s ->
             val h = hunts[s.seed.url]?.takeIf { !it.done }; h?.let { shows.put(s, it.found) }
-            if (h == null && shows.stale(s)) { scope.launch { shows.refresh(s) }; for (i in 1..20) if (!s.busy) Thread.sleep(5) }
+            if (h == null && !YouTubeRepo.youTubeResting && shows.stale(s)) { scope.launch { shows.refresh(s) }; for (i in 1..20) if (!s.busy) Thread.sleep(5) }
             val done = !s.busy && h == null
             return JSONObject().put("name", s.name).put("saved", s.id).put("done", done).put("items", shows.episodes(s))
         }
@@ -250,8 +256,14 @@ class Api(private val media: Media, val library: Library, private val log: (Stri
     }
 
     private suspend fun play(item: VideoItem, again: Boolean, look: Boolean = false): JSONObject {
+        if (Mine.owns(item.url)) {
+            checkNotNull(own(item.url)) { t("الملف غير موجود. تأكد أن الهارد موصول بالكمبيوتر.", "the file is not there. Check that the disk is connected to the computer.") }
+            return JSONObject().put("item", item.toJson()).put("episode", false).put("mp4", Mine.link(item.url)).put("source", "").put("related", array(afterOwn(item.url).take(20)))
+        }
         val id = if (item.url.contains("youtu")) Media.videoId(item.url) else null
         if (id == null) return other(item, item)
+        // A look is a guess; the picture stays as it is.
+        if (look && YouTubeRepo.saving && !media.ready(id)) throw IllegalStateException("YouTube is resting")
         val p = try { media.resolve(id, again) } catch (e: Exception) {
             log("youtube $id: ${e.javaClass.simpleName}: ${e.message}")
             YouTubeRepo.noteError(e)
@@ -284,6 +296,8 @@ class Api(private val media: Media, val library: Library, private val log: (Stri
      * "up next" does, or related videos when it gives none.
      */
     private suspend fun following(cur: VideoItem, skip: Set<String>): JSONObject {
+        // The viewer's own file: the next one in its folder. Its name is never searched for anywhere.
+        if (Mine.owns(cur.url)) return JSONObject().put("items", array(afterOwn(cur.url).take(30)))
         val id = if ("youtu" in cur.url) Media.videoId(cur.url) else null
         val ep = Episodes.number(cur.title)
         val episode = if (ep == null) null else {
@@ -291,8 +305,8 @@ class Api(private val media: Media, val library: Library, private val log: (Stri
             // A gap in the list: look for the missing episode by its number before skipping it.
             if (later?.first == ep + 1) later.second else Episodes.findEpisode(cur, ep + 1, found.map { it.second }) ?: later?.second
         }
-        val mix = if (episode != null || id == null) emptyList() else runCatching { YouTubeRepo.mix(id) }.onFailure { log("mix $id: ${it.message}") }.getOrDefault(emptyList())
-        val list = mix.ifEmpty { id?.let { runCatching { media.details(it).related }.getOrNull() }.orEmpty() }.ifEmpty { if (episode != null) emptyList() else runCatching { YouTubeRepo.search(cur.title.take(60)).items }.getOrDefault(emptyList()) }
+        val mix = if (episode != null || id == null || YouTubeRepo.youTubeResting) emptyList() else runCatching { YouTubeRepo.mix(id) }.onFailure { log("mix $id: ${it.message}") }.getOrDefault(emptyList())
+        val list = mix.ifEmpty { id?.let { runCatching { media.details(it).related }.getOrNull() }.orEmpty() }.ifEmpty { if (episode != null) emptyList() else runCatching { YouTubeRepo.search(cur.title.take(60), skipYouTube = YouTubeRepo.youTubeResting).items }.getOrDefault(emptyList()) }
         val song = cur.durationSec in 1..600
         val fresh = list.filter { it.url.isNotBlank() && it.url != cur.url && it.url !in skip && it.durationSec > 0 }
         // After a song comes a song, not an hour-long video or a few seconds.

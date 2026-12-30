@@ -28,8 +28,8 @@ function look(tile) {
   clearTimeout(looking);
   if (P || lib.settings.light || lib.settings.preview === 'off' || !(tile.v.duration > 0) || !/youtu/.test(tile.v.url)) return;
   looking = setTimeout(() => {
-    const now = Date.now(); looks = looks.filter(t => now - t < 6e4);
-    if (P || document.activeElement !== tile || document.getElementById('splash') || looks.length >= 12) return;
+    const now = Date.now(); looks = looks.filter(t => now - t < 36e5);
+    if (P || document.activeElement !== tile || document.getElementById('splash') || looks.length >= 40 || looks.filter(t => now - t < 6e4).length >= 5) return;
     looks.push(now);
     M = M || new Player(null); M.peek(tile);
   }, 1600);
@@ -281,9 +281,15 @@ class Player {
     // A look that does not come leaves the picture as it was.
     if (this.small) { report('لم تبدأ المعاينة · ' + reason(e)); this.view.el.classList.remove('on'); this.tile = null; return; }
     this.broken = true; this.view.el.classList.remove('loading');
+    this.now.textContent = this.len.textContent = ''; this.done.style.width = 0; this.pp.replaceChildren(icon('play'));
     // The address and headers of a refused piece are for the log; the viewer sees what happened and what to do.
     const code = e && e.code === 1001 && ((e.data || []).join(' ').match(/HTTP (\d+)/) || [])[1];
-    this.mid.textContent = code ? T('رفض يوتيوب هذا الفيديو الآن (' + code + '). اضغط OK للمحاولة مرة أخرى.', 'YouTube refused this video just now (' + code + '). Press OK to try again.') : T('لم يعمل الفيديو. السبب: ', 'The video did not play. Reason: ') + reason(e);
+    const unread = own(this.item) && e && (e.code === 3 || e.code === 4) && !e.category;
+    const bot = /LOGIN_REQUIRED|not a bot/i.test(reason(e));
+    const mine = (reason(e).match(/ACCOUNT_[A-Z_]+/) || [])[0];
+    this.mid.textContent = mine === 'ACCOUNT_SIGNED_OUT' ? T('انتهى الدخول بحساب يوتيوب. ادخل من جديد من صفحة WeTube على الكمبيوتر.', 'The YouTube sign-in has ended. Sign in again on the WeTube page on the computer.')
+      : mine ? T('لم يعطِ يوتيوب هذا الفيديو لحسابك أيضًا. اضغط OK للمحاولة مرة أخرى.', 'YouTube did not give this video to your account either. Press OK to try again.')
+      : bot ? T('أوقف يوتيوب المشاهدة من شبكة البيت مؤقتًا. اترك WeTube بضع ساعات ثم اضغط OK للمحاولة، أو ادخل بحساب يوتيوب من صفحة WeTube على الكمبيوتر.', 'YouTube has paused watching from your home network for now. Leave WeTube for a few hours, then press OK to try again, or sign in to YouTube on the WeTube page on the computer.') : unread ? T('التلفاز لا يدعم صيغة هذا الملف. الأضمن MP4 بترميز H.264 وصوت AAC.', 'The TV does not support this file’s format. MP4 with H.264 and AAC is the safest.') : code ? T('رفض يوتيوب هذا الفيديو الآن (' + code + '). اضغط OK للمحاولة مرة أخرى.', 'YouTube refused this video just now (' + code + '). Press OK to try again.') : T('لم يعمل الفيديو. السبب: ', 'The video did not play. Reason: ') + reason(e);
     report('توقف التشغيل · ' + (this.mode || '') + ' · ' + this.item.url + ' · ' + reason(e));
     this.wake();
   }
@@ -335,10 +341,12 @@ class Player {
     if (this.shaka && !this.raised) this.raise(t);
     // Looked up early, so it can start as soon as this one ends.
     if (t > 5 && this.follow === undefined && !this.live) this.find();
-    if (this.follow && !this.heated && (t > 20 || v.duration - t < 60)) { this.heated = true; warm(this.follow); }
+    if (this.follow && !this.heated && (t > 20 || v.duration - t < 60)) { this.heated = true; warm(this.follow, true); }
   }
   draw(t) {
     const d = this.v.duration;
+    // Without a length the video has not come (yet): nothing to show, and no broadcast either.
+    if (!this.live && !(d > 0)) { this.now.textContent = this.len.textContent = ''; this.done.style.width = 0; return; }
     if (this.live || !isFinite(d)) { this.now.textContent = T('مباشر', 'LIVE'); this.done.style.width = '100%'; this.len.textContent = ''; return; }
     this.now.textContent = clock(t); this.len.textContent = clock(d || 0); this.done.style.width = (d ? t / d * 100 : 0) + '%';
   }
@@ -430,7 +438,7 @@ class Player {
     if (this.view.el.classList.contains('idle')) this.after.querySelector('.btn').focus();
   }
   offer(left) {
-    const n = this.follow, secs = h('div', 'sub'); warm(n);
+    const n = this.follow, secs = h('div', 'sub'); warm(n, true);
     if (this.missing) toast(T('لم أجد الحلقة ' + this.missing + '. التالي فيديو مشابه.', 'Episode ' + this.missing + ' was not found. A similar video is next.'));
     this.after = h('div', 'after' + (this.early ? ' early' : ''), picture(n.thumb), secs, h('div', 'name', n.title),
       h('div', 'r row', key('btn main', () => this.start(n), T('شغّل الآن', 'Play now')), key('btn', () => this.onBack(), T('إلغاء', 'Cancel'))));
@@ -499,17 +507,20 @@ class Player {
     if (!list.length) { toast(T('لا توجد ترجمة لهذا الفيديو', 'This video has no captions')); return; }
     const now = this.shown;
     // The viewer's choice stays for the next videos too.
-    const pick = c => { change('settings', { captions: c ? c.lang : '' }); this.say(c, true); };
+    const pick = c => { if (own(this.item)) try { localStorage.setItem('filmwords', c ? '' : 'off'); } catch (e) { /* no storage */ } change('settings', { captions: c ? c.lang : '' }); this.say(c, true); };
     choose(T('الترجمة', 'Captions'), [{ name: T('إيقاف', 'Off'), on: !now, act: () => pick(null) },
       ...list.map(c => ({ name: c.name, on: now && now.i === c.i && now.to === c.to, act: () => pick(c) }))]);
   }
   /** Shows captions in the language chosen before, when this video has them. */
   async caption() {
-    const want = lib.settings.captions, me = this.run;
+    // Arabic subtitles lying beside a film are there to be seen, unless the viewer turned them off.
+    let off = false; try { off = localStorage.getItem('filmwords') === 'off'; } catch (e) { /* no storage */ }
+    const beside = own(this.item) && !lib.settings.captions && !off;
+    const want = lib.settings.captions || (beside ? 'ar' : ''), me = this.run;
     this.shown = null;
     if (!want || this.live) return;
     try {
-      const list = (await api('captions', { url: this.item.url })).items, c = list.find(x => x.lang.split('-')[0] === want.split('-')[0]);
+      const list = (await api('captions', { url: this.item.url })).items, c = list.find(x => x.lang.split('-')[0] === want.split('-')[0] && !(beside && x.to));
       if (me === this.run && c) this.say(c, false);
     } catch (e) { report('الترجمة: ' + e.message); }
   }

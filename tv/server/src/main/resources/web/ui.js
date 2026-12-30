@@ -24,7 +24,7 @@ const ICONS = {
   erase: 'M8 5h12v14H8l-6-7zM11.5 9.5l5 5M16.5 9.5l-5 5',
   mic: 'M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7',
   search: 'M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12zm4.5 10.5L20 20', prev: 'M6 5v14M19 5L9 12l10 7z', next: 'M18 5v14M5 5l10 7-10 7z',
-  play: 'M7 4l13 8-13 8z',
+  play: 'M7 4l13 8-13 8z', movies: 'M3 5h18v14H3zM7.5 5v14M16.5 5v14M3 9.7h4.5M3 14.3h4.5M16.5 9.7H21M16.5 14.3H21', mine: 'M3 6h6l2 2.5h10V20H3zM10.5 11.5v5l4-2.5z',
   home: 'M4 10.5L12 4l8 6.5V20h-5.5v-6h-5v6H4z', live: 'M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM7 7a7 7 0 0 0 0 10M17 7a7 7 0 0 1 0 10M4 4a11 11 0 0 0 0 16M20 4a11 11 0 0 1 0 16', subs: 'M3.5 9.5h17V20h-17zM5.5 6h13M8 2.8h8', lists: 'M4 6h16M4 12h10M4 18h10M17 12l5 3.5-5 3.5z',
   // Google's Material icon, Apache licence 2.0.
   settings: 'M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z',
@@ -281,7 +281,7 @@ function ago(at) {
 /** Where the computer hands out pictures: its second port once that has answered. */
 let pics = '';
 { const p = document.documentElement.dataset.pics, at = p && location.protocol + '//' + location.hostname + ':' + p; if (at) fetch(at + '/logo.png', { mode: 'no-cors' }).then(() => { pics = at; }).catch(() => {}); }
-const small = url => /^https?:\/\/[^/]*\.(ytimg|ggpht|dmcdn)\.(com|net)\//.test(url) ? pics + '/pic?w=' + (lib.settings.light || innerWidth * devicePixelRatio < 1500 ? 384 : 576) + '&u=' + encodeURIComponent(url) : url;
+const small = url => /^\/poster\//.test(url) ? pics + url : /^https?:\/\/[^/]*\.(ytimg|ggpht|dmcdn)\.(com|net)\//.test(url) ? pics + '/pic?w=' + (lib.settings.light || innerWidth * devicePixelRatio < 1500 ? 384 : 576) + '&u=' + encodeURIComponent(url) : url;
 // The glow around a tile only comes when the remote rests on it.
 { let timer = 0, lit = null;
   addEventListener('focusin', e => {
@@ -295,23 +295,27 @@ function picture(url) {
   return p;
 }
 const about = v => [v.views > 0 ? count(v.views) + T(' مشاهدة', ' views') : '', ago(v.at)].filter(Boolean).join(' · ');
+/** One of the viewer's own files. */
+const own = v => /^mine:/.test(v.url);
 /** Resting on a video gets it ready on the computer, so it starts at once. */
 let resting = 0;
-const warm = v => { if (/youtu/.test(v.url) && (!P || v === P.follow)) api('warm', { url: v.url }).catch(() => {}); };
+/** [sure]: it plays next; otherwise the viewer only rests on it. */
+const warm = (v, sure) => { if (/youtu/.test(v.url) && (!P || v === P.follow)) api('warm', { url: v.url, sure: sure ? 1 : 0 }).catch(() => {}); };
 /** [queue]: the list the video belongs to, played on in its order. */
 /** [say]: a line in place of how often and when it was seen. */
 function card(v, queue, extra, say) {
   const pic = picture(v.thumb);
   if (v.ep) pic.append(h('span', 'badge ep', T('الحلقة ', 'Episode ') + v.ep));
   if (v.fresh) pic.append(h('span', 'badge new', T('جديد', 'New')));
-  pic.append(v.duration > 0 ? h('span', 'badge', clock(v.duration)) : h('span', 'badge live', T('مباشر', 'LIVE')));
+  if (own(v)) pic.append(icon(v.size ? 'movies' : 'mine'));
+  pic.append(own(v) ? h('span', 'badge', v.url.split('.').pop().toUpperCase()) : v.duration > 0 ? h('span', 'badge', clock(v.duration)) : h('span', 'badge live', T('مباشر', 'LIVE')));
   const mark = h('span', 'seen'); pic.append(mark);
   const b = key('card', () => play(v, queue), pic, h('span', 'name', v.title), h('span', 'sub', v.uploader || ''), h('span', 'sub', say || about(v)));
   b.v = v;
   b.mark = () => { const s = seen.get(v.url); mark.style.width = (s ? s.part * 100 : 0) + '%'; };
   b.mark();
   b.menu = () => options(v, extra);
-  b.onfocus = () => { clearTimeout(resting); resting = setTimeout(() => { if (document.activeElement === b) warm(v); }, 600); look(b); };
+  b.onfocus = () => { clearTimeout(resting); resting = setTimeout(() => { if (document.activeElement === b) warm(v); }, 1000); look(b); };
   b.onblur = () => { clearTimeout(resting); unlook(); };
   return b;
 }
@@ -320,7 +324,7 @@ const strip = items => h('div', 'r strip', ...items);
 
 function options(v, extra) {
   const o = [{ name: T('تشغيل', 'Play'), act: () => play(v) }, { name: T('أضف إلى قائمة', 'Add to a list'), act: () => addTo(v) }];
-  if (/حلق[ةه]|episode|\bep\b/i.test(v.title)) o.push({ name: T('كل حلقات المسلسل', 'All episodes'), act: () => openSeries(v) }, ...saving(v));
+  if (!own(v) && /حلق[ةه]|episode|\bep\b/i.test(v.title)) o.push({ name: T('كل حلقات المسلسل', 'All episodes'), act: () => openSeries(v) }, ...saving(v));
   if (v.uurl) o.push({ name: T('القناة: ', 'Channel: ') + v.uploader, act: () => openChannel(v.uurl, v.uploader) });
   choose(v.title, o.concat(extra || []));
 }
@@ -338,7 +342,7 @@ function newList(v, then) {
 
 /** How many videos stand beside each other. */
 const ACROSS = 3;
-const rows = cards => { const all = []; for (let i = 0; i < cards.length; i += ACROSS) all.push(h('div', 'r three', ...cards.slice(i, i + ACROSS))); return all; };
+const rows = (cards, across = ACROSS) => { const all = []; for (let i = 0; i < cards.length; i += across) all.push(h('div', across === ACROSS ? 'r three' : 'r posters', ...cards.slice(i, i + across))); return all; };
 /** Videos in rows of three; [load] gives {items, more}, and the rest is read when the viewer comes near the end. */
 function grid(host, load, empty, queued, quiet) {
   const box = h('div'), end = h('div', 'note'); host.append(box, end);
