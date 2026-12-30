@@ -21,6 +21,7 @@ function tab(name, arg) {
 /** The computer puts its version in the names of the page's files. */
 const VERSION = +(document.querySelector('script[src*="screens.js"]').src.match(/v=(\d+)/) || [])[1] || 0;
 const NEWS = [
+  [31, [['الدخول بحساب يوتيوب من صفحة WeTube على الكمبيوتر، يُستخدم فقط عندما يرفض يوتيوب التشغيل بدون حساب', 'Sign in to YouTube on the WeTube page on the computer; used only when YouTube refuses to play without an account']]],
   [30, [['قسم «أفلامي»: أفلام الهارد الخارجي الموصول بالكمبيوتر، بمجلداتها', 'My movies: the films on an external disk connected to the computer, in their folders']]],
   [29, [['WeTube يسأل يوتيوب أقل بكثير، حتى لا يوقف المشاهدة من شبكة البيت', 'WeTube asks YouTube far less, so it is less likely to pause watching from your home']]],
   [28, [['قسم «فيديوهاتي»: شغّل ملفات الفيديو الموجودة على كمبيوترك', 'My videos: play the video files on your computer']]],

@@ -16,7 +16,7 @@ import java.util.concurrent.Executors
 
 /** Serves the TV page, the computer's setup page and the video to devices on the home network. */
 class Server(ports: List<Int>, private val media: Media, private val api: Api, private val opening: Opening, private val remote: TvRemote, private val app: TvApp, private val addresses: () -> List<String>, private val log: (String) -> Unit,
-    private val pictures: Pictures? = null, private val startup: Startup? = null, private val used: () -> Unit = {}) {
+    private val pictures: Pictures? = null, private val startup: Startup? = null, private val used: () -> Unit = {}, private val account: Account? = null) {
     /** What the TV should play: changes when a link or search words are sent from the computer. */
     private class Selection(val number: Int, val url: String, val search: String)
 
@@ -85,6 +85,12 @@ class Server(ports: List<Int>, private val media: Media, private val api: Api, p
             // Only from the computer itself.
             // Which folder the TV may see is decided on the computer alone.
             post && path == "/api/movies-folder" -> if (!x.remoteAddress.address.isLoopbackAddress) x.text(403, "forbidden") else if (api.movies?.choose(x.body()) == true) x.text(200, "ok") else x.text(400, "no such folder")
+            // Signing in and out is for whoever sits at the computer.
+            post && path == "/api/account" -> if (!x.remoteAddress.address.isLoopbackAddress || account == null) x.text(403, "forbidden") else when (x.body().trim()) {
+                "in" -> if (account.signIn()) x.text(200, "ok") else x.text(400, "no browser")
+                "out" -> { account.signOut(); x.text(200, "ok") }
+                else -> x.text(400, "in or out")
+            }
             post && path == "/api/autostart" -> if (!x.remoteAddress.address.isLoopbackAddress) x.text(403, "forbidden") else { startup?.set(x.body().trim() == "on"); x.text(200, "ok") }
             post && path == "/api/select" -> {
                 val text = x.body().trim()
@@ -114,7 +120,7 @@ class Server(ports: List<Int>, private val media: Media, private val api: Api, p
                 else if (opening.save(x.query()["name"].orEmpty(), data)) x.text(200, "ok") else x.text(400, "not a sound file")
             }
             path == "/api/state" -> x.json(JSONObject().put("number", selection.number).put("url", selection.url).put("search", selection.search)
-                .put("version", VERSION).put("videos", api.mine?.folder?.path ?: "").put("moviesFolder", api.movies?.folder() ?: "").put("movies", JSONArray(api.movies?.roots().orEmpty().map { it.path })).put("opening", opening.address()).put("openingPicked", opening.picked()).put("okRefused", remote.anyRefused()).put("app", app.state()).put("report", tvReport).put("autostart", startup?.state() ?: JSONObject.NULL).put("addresses", JSONArray(links()))
+                .put("version", VERSION).put("videos", api.mine?.folder?.path ?: "").put("moviesFolder", api.movies?.folder() ?: "").put("movies", JSONArray(api.movies?.roots().orEmpty().map { it.path })).put("opening", opening.address()).put("openingPicked", opening.picked()).put("okRefused", remote.anyRefused()).put("app", app.state()).put("report", tvReport).put("account", account?.state() ?: JSONObject.NULL).put("autostart", startup?.state() ?: JSONObject.NULL).put("addresses", JSONArray(links()))
                 .put("devices", JSONArray(devices.map { (ip, kind) -> JSONObject().put("ip", ip).put("tv", kind == "tv") })))
             path.startsWith("/api/") -> {
                 val o = try { api.answer(path.removePrefix("/api/"), x.query()) { JSONObject(x.body()) } } catch (e: Exception) {

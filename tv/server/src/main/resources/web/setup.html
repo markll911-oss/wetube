@@ -39,6 +39,10 @@ input::placeholder { color: #A9BDBA; }
   <div id="auto" hidden><h2>الفتح مع وندوز</h2>
   <p class="note" id="autosay" role="status"></p>
   <button type="button" class="main" id="autokey"></button></div>
+  <div id="acc" hidden><h2>حساب يوتيوب</h2>
+  <p class="note">يستخدمه WeTube فقط عندما يرفض يوتيوب التشغيل بدون حساب. قد يوقف يوتيوب الحساب، فالأفضل حساب إضافي. تدخل من صفحة جوجل نفسها، ولا يرى WeTube كلمة المرور. يُحفظ الدخول على هذا الكمبيوتر فقط.</p>
+  <p id="accsay" role="status"></p>
+  <button type="button" class="main" id="acckey"></button></div>
   <h2>فيديوهاتي</h2>
   <p class="note">انسخ ملفات الفيديو إلى هذا المجلد، فتظهر في قسم «فيديوهاتي» على التلفاز: <bdi id="videos" dir="ltr"></bdi></p>
   <h2>أفلامي</h2>
@@ -62,7 +66,8 @@ $('f').onsubmit = async e => {
   const r = await fetch('/api/select', { method: 'POST', body: $('link').value });
   $('sent').textContent = r.ok ? 'وصل إلى التلفاز. إن لم يبدأ الفيديو، فاضغط OK بالريموت.' : 'هذا الرابط غير مدعوم.';
 };
-let auto = null;
+let auto = null, signed = false;
+$('acckey').onclick = async () => { await fetch('/api/account', { method: 'POST', body: signed ? 'out' : 'in' }); };
 $('autokey').onclick = async () => { await fetch('/api/autostart', { method: 'POST', body: auto ? 'off' : 'on' }); };
 let opening = null; const audio = new Audio();
 const soundsay = t => $('soundsay').textContent = t;
@@ -100,6 +105,13 @@ async function poll() {
     auto = s.autostart; $('auto').hidden = auto === null || !/^(localhost|127\.)/.test(location.hostname);
     $('autosay').textContent = auto ? 'WeTube يفتح وحده كلما فتحت الكمبيوتر، في نافذة مصغّرة.' : 'WeTube لا يفتح وحده. شغّل WeTube.bat كل مرة.'; $('autokey').textContent = auto ? 'إيقاف' : 'تشغيل';
     $('movies').textContent = s.movies.join(' ، ') || 'لا يوجد هارد خارجي الآن'; $('moviesauto').hidden = !s.moviesFolder; $('moviesform').hidden = !/^(localhost|127\.)/.test(location.hostname);
+    const a = s.account; $('acc').hidden = !a || !/^(localhost|127\.)/.test(location.hostname);
+    if (a) {
+      signed = a.signedIn && a.step !== 'expired';
+      $('accsay').textContent = a.step === 'open' ? 'أكمل الدخول في النافذة التي فُتحت. ستُغلق وحدها عند الانتهاء.' : a.step === 'expired' ? 'انتهى الدخول. ادخل من جديد.' : signed ? 'تم الدخول. جرّب فيديو على التلفاز.'
+        : a.step === 'failed' ? 'لم تُفتح نافذة الدخول. جرّب مرة أخرى.' : a.step === 'closed' ? 'أُغلقت النافذة قبل اكتمال الدخول.' : 'لم تدخل بحساب.';
+      $('acckey').textContent = signed ? 'تسجيل الخروج' : 'الدخول بحساب يوتيوب'; $('acckey').disabled = a.step === 'open';
+    }
     $('videos').textContent = s.videos;
     $('version').textContent = 'النسخة ' + s.version;
     opening = s.opening; $('none').hidden = !s.openingPicked; $('refused').hidden = !s.okRefused;

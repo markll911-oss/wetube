@@ -31,6 +31,8 @@ class Media(
     private val log: (String) -> Unit = {},
     /** The height the viewer chose; 0 for automatic. */
     private val wanted: () -> Int = { 0 },
+    /** The viewer's own account, asked only while YouTube refuses to answer without one. */
+    private val account: Account? = null,
 ) {
     private class Entry(val at: Long, val playable: Playable, val producerFirst: Boolean)
 
@@ -67,7 +69,7 @@ class Media(
      * rests on it, which happens far more often than playing it.
      */
     fun warm(id: String, sure: Boolean = true) {
-        if (ready(id) || YouTubeRepo.youTubeResting) return
+        if (ready(id) || YouTubeRepo.youTubeResting && !(sure && account?.ready == true)) return
         if (!sure) synchronized(guessed) {
             val now = System.currentTimeMillis()
             while (guessed.isNotEmpty() && now - guessed.first() > 3600_000) guessed.removeFirst()
@@ -83,22 +85,39 @@ class Media(
         warming.execute { runCatching { resolve(id) }.onFailure { log("not ready yet $id: ${it.message}") } }
     }
 
+    /** YouTube refuses this home, and the viewer has signed in for that. */
+    private fun signed() = YouTubeRepo.youTubeResting && account?.ready == true
+
+    /**
+     * The quick way, and the account's when that is refused. During a rest the account comes first, so the refused way is
+     * left alone until the rest is over.
+     */
+    private fun ask(id: String): Producer.Answer {
+        val a = account?.takeIf { it.signedIn } ?: return producer(id)
+        if (!YouTubeRepo.youTubeResting) try { return producer(id) } catch (e: Exception) { if (!YouTubeRepo.isRefusal(e)) throw e; YouTubeRepo.noteError(e) }
+        if (!a.ready) throw Account.SignedOut()
+        return a.ask(id).also { log("streams $id: with the account") }
+    }
+
+    private fun broadcast(a: Producer.Answer) = if (!signed() || !a.live || a.hls == null) null
+        else Playable(a.title, null, playlist(a.hls), null, true, null, emptyList(), a.captions, short = true)
+
     private fun look(id: String, more: Boolean): Playable {
         val old = videos[id]
         // Never answered before: trying again is a first try, with its one quick request.
-        val again = more && old != null
-        if (!again && old != null && System.currentTimeMillis() - old.at < KEEP) return old.playable
+        val again = more && old != null && !signed()
+        if (!more && old != null && System.currentTimeMillis() - old.at < KEEP) return old.playable
         val producerFirst = if (again && old != null) !old.producerFirst else true
         val started = System.currentTimeMillis()
-        val asked = if (again) null else runCatching { producer(id) }
-        asked?.getOrNull()?.let { short(id, it) }.also { quick = again || it != null }?.let {
+        val asked = if (again) null else runCatching { ask(id) }
+        asked?.getOrNull()?.let { short(id, it) ?: broadcast(it) }.also { quick = again || it != null }?.let {
             log("streams $id: short, ${System.currentTimeMillis() - started} ms")
             keep(id, Entry(System.currentTimeMillis(), it, true)); return it
         }
         // The other way was refused lately too: one try is enough, more would only keep the block going.
-        asked?.exceptionOrNull()?.let { if (YouTubeRepo.youTubeResting && YouTubeRepo.isRefusal(it)) throw it }
+        asked?.exceptionOrNull()?.let { if (YouTubeRepo.youTubeResting && (YouTubeRepo.isRefusal(it) || account?.signedIn == true)) throw it }
         // Both ways are asked together: the viewer waits for the slower one, not for the sum.
-        val other = java.util.concurrent.CompletableFuture.supplyAsync({ asked ?: runCatching { producer(id) } }, { Thread(it).apply { isDaemon = true }.start() })
+        val other = java.util.concurrent.CompletableFuture.supplyAsync({ asked ?: runCatching { ask(id) } }, { Thread(it).apply { isDaemon = true }.start() })
         val info = load(id)
         val own = urls(info)
         val second = other.get().onFailure { log("producer $id: ${it.message}") }.getOrNull()
@@ -284,8 +303,8 @@ class Media(
         val now = System.currentTimeMillis()
         if (now - (asked[video] ?: 0) > 10_000) {
             asked[video] = now
-            links[video] = runCatching { producer(video).formats }.getOrDefault(emptyList()).map { it.getString("url") } +
-                runCatching { urls(load(video)) }.getOrDefault(emptyList())
+            links[video] = runCatching { ask(video).formats }.getOrDefault(emptyList()).map { it.getString("url") } +
+                (if (signed()) emptyList() else runCatching { urls(load(video)) }.getOrDefault(emptyList()))
         }
         links[video].orEmpty()
     }

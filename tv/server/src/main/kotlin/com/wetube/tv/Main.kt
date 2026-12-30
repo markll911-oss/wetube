@@ -12,7 +12,7 @@ import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
 
 /** Shown on every page, so it is clear which copy answers. Raise it with each package. */
-const val VERSION = 30
+const val VERSION = 31
 
 private const val PORT = 8787
 
@@ -52,7 +52,8 @@ fun main(args: Array<String>) {
         return
     }
     val library = Library(File(dataFolder(), "library.json"))
-    val media = Media(log = log, wanted = { library.quality })
+    val account = Account(File(dataFolder(), "account"), log).apply { prepare() }
+    val media = Media(log = log, wanted = { library.quality }, account = account)
     val api = Api(media, library, log, File(dataFolder(), "screens.json"), File(dataFolder(), "shows.json"), Mine(videosFolder()), Movies(File(dataFolder(), "movies-folder.txt"), log))
     Thread {
         // Right after Windows starts, the network is often not there yet.
@@ -64,7 +65,7 @@ fun main(args: Array<String>) {
     val awake = Awake(log).apply { start() }
     val startup = Startup.here(dataFolder(), log).apply { prepare() }
     val app = TvApp(File(dataFolder(), "tv-app.json"), { homeAddresses().map { "$it:$PORT" } }, log).apply { keepAlive() }
-    Server(listOf(PORT, WEB_PORT), media, api, Opening(dataFolder()), TvRemote(File(dataFolder(), "tv-remote.json"), log), app, ::homeAddresses, log, Pictures(File(dataFolder(), "pictures")), startup, awake::used).start()
+    Server(listOf(PORT, WEB_PORT), media, api, Opening(dataFolder()), TvRemote(File(dataFolder(), "tv-remote.json"), log), app, ::homeAddresses, log, Pictures(File(dataFolder(), "pictures")), startup, awake::used, account).start()
     log("WeTube started: " + homeAddresses().joinToString { "http://$it:$PORT" })
     if (!quiet) openSetup()
     Thread.currentThread().join()

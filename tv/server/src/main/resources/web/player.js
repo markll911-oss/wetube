@@ -286,7 +286,10 @@ class Player {
     const code = e && e.code === 1001 && ((e.data || []).join(' ').match(/HTTP (\d+)/) || [])[1];
     const unread = own(this.item) && e && (e.code === 3 || e.code === 4) && !e.category;
     const bot = /LOGIN_REQUIRED|not a bot/i.test(reason(e));
-    this.mid.textContent = bot ? T('أوقف يوتيوب المشاهدة من شبكة البيت مؤقتًا. اترك WeTube بضع ساعات ثم اضغط OK للمحاولة.', 'YouTube has paused watching from your home network for now. Leave WeTube for a few hours, then press OK to try again.') : unread ? T('التلفاز لا يدعم صيغة هذا الملف. الأضمن MP4 بترميز H.264 وصوت AAC.', 'The TV does not support this file’s format. MP4 with H.264 and AAC is the safest.') : code ? T('رفض يوتيوب هذا الفيديو الآن (' + code + '). اضغط OK للمحاولة مرة أخرى.', 'YouTube refused this video just now (' + code + '). Press OK to try again.') : T('لم يعمل الفيديو. السبب: ', 'The video did not play. Reason: ') + reason(e);
+    const mine = (reason(e).match(/ACCOUNT_[A-Z_]+/) || [])[0];
+    this.mid.textContent = mine === 'ACCOUNT_SIGNED_OUT' ? T('انتهى الدخول بحساب يوتيوب. ادخل من جديد من صفحة WeTube على الكمبيوتر.', 'The YouTube sign-in has ended. Sign in again on the WeTube page on the computer.')
+      : mine ? T('لم يعطِ يوتيوب هذا الفيديو لحسابك أيضًا. اضغط OK للمحاولة مرة أخرى.', 'YouTube did not give this video to your account either. Press OK to try again.')
+      : bot ? T('أوقف يوتيوب المشاهدة من شبكة البيت مؤقتًا. اترك WeTube بضع ساعات ثم اضغط OK للمحاولة، أو ادخل بحساب يوتيوب من صفحة WeTube على الكمبيوتر.', 'YouTube has paused watching from your home network for now. Leave WeTube for a few hours, then press OK to try again, or sign in to YouTube on the WeTube page on the computer.') : unread ? T('التلفاز لا يدعم صيغة هذا الملف. الأضمن MP4 بترميز H.264 وصوت AAC.', 'The TV does not support this file’s format. MP4 with H.264 and AAC is the safest.') : code ? T('رفض يوتيوب هذا الفيديو الآن (' + code + '). اضغط OK للمحاولة مرة أخرى.', 'YouTube refused this video just now (' + code + '). Press OK to try again.') : T('لم يعمل الفيديو. السبب: ', 'The video did not play. Reason: ') + reason(e);
     report('توقف التشغيل · ' + (this.mode || '') + ' · ' + this.item.url + ' · ' + reason(e));
     this.wake();
   }

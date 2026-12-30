@@ -86,7 +86,8 @@ class VideoPlaybackInterceptor : Interceptor {
         val full = url.toString()
         val ua = if (YoutubeParsingHelper.isVisionOsStreamingUrl(full))
             YoutubeParsingHelper.getVisionOsUserAgent(null)
-            else if (url.queryParameter("c") == "IOS_PRODUCER") com.wetube.tv.Producer.USER_AGENT else Http.DESKTOP_UA
+            else if (url.queryParameter("c") == "IOS_PRODUCER") com.wetube.tv.Producer.USER_AGENT
+            else if (url.queryParameter("c") == "TVHTML5") com.wetube.tv.Account.AGENT else Http.DESKTOP_UA
 
         val builder: Request.Builder = original.newBuilder()
             .url(urlBuilder.build())
