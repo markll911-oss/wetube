@@ -21,6 +21,7 @@ function tab(name, arg) {
 /** The computer puts its version in the names of the page's files. */
 const VERSION = +(document.querySelector('script[src*="screens.js"]').src.match(/v=(\d+)/) || [])[1] || 0;
 const NEWS = [
+  [32, [['«أفلامي»: صورة لكل فيلم واسم مرتب', 'My movies: a poster and a tidy name for each film'], ['ملفات الترجمة SRT بجانب الفيلم تظهر وحدها، والعربية أولًا', 'Subtitle files (SRT) beside a film show by themselves, Arabic first']]],
   [31, [['الدخول بحساب يوتيوب من صفحة WeTube على الكمبيوتر، يُستخدم فقط عندما يرفض يوتيوب التشغيل بدون حساب', 'Sign in to YouTube on the WeTube page on the computer; used only when YouTube refuses to play without an account']]],
   [30, [['قسم «أفلامي»: أفلام الهارد الخارجي الموصول بالكمبيوتر، بمجلداتها', 'My movies: the films on an external disk connected to the computer, in their folders']]],
   [29, [['WeTube يسأل يوتيوب أقل بكثير، حتى لا يوقف المشاهدة من شبكة البيت', 'WeTube asks YouTube far less, so it is less likely to pause watching from your home']]],
@@ -278,8 +279,9 @@ async function movieList(page, dir, view, again) {
     page.replaceChildren(h('p', 'note', (r.roots || []).length ? T('لا توجد ملفات فيديو على الهارد.', 'There are no video files on the disk.') : T('لم أجد هاردًا خارجيًا. تأكد أنه موصول بالكمبيوتر ثم اضغط «تحديث»، أو اختر مجلد الأفلام من صفحة WeTube على الكمبيوتر.', 'No external disk found. Check that it is connected to the computer and press Refresh, or choose the folder on WeTube’s page on the computer.')));
     return;
   }
-  const box = h('div'), end = h('div', 'note'), queue = r.series ? r.items.filter(v => v.url) : null; let at = 0;
-  const more = () => { const part = r.items.slice(at, at += 30); box.append(...rows(part.map(v => v.folder ? movieFolder(v) : card(v, queue, null, gigas(v.size))))); if (at >= r.items.length) { watch.disconnect(); end.remove(); } };
+  // Films stand as posters, six beside each other; numbered episodes and folders as everywhere else.
+  const folders = r.items.filter(v => v.folder), films = r.items.filter(v => v.url), queue = r.series ? films : null, box = h('div', '', ...rows(folders.map(movieFolder))), end = h('div', 'note'); let at = 0;
+  const more = () => { const part = films.slice(at, at += 30); box.append(...rows(part.map(v => card(v, queue, null, gigas(v.size))), r.series ? 3 : 6)); if (at >= films.length) { watch.disconnect(); end.remove(); } };
   const watch = new IntersectionObserver(e => { if (e.some(x => x.isIntersecting)) more(); }, { root: null, rootMargin: '100% 0px' });
   page.replaceChildren(box, end); more(); if (end.isConnected) watch.observe(end);
   if (view && top_() === view && !view.el.contains(document.activeElement)) enter(view);

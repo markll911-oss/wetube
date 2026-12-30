@@ -150,8 +150,8 @@ class Api(private val media: Media, val library: Library, private val log: (Stri
             "movies" -> movies?.list(arg("dir"), arg("again") == "1") ?: JSONObject().put("items", JSONArray())
             "mine" -> mine?.list() ?: JSONObject().put("groups", JSONArray())
             "warm" -> { Media.videoId(arg("url"))?.takeIf { "youtu" in arg("url") }?.let { media.warm(it, sure = arg("sure") == "1") }; JSONObject() }
-            "captions" -> JSONObject().put("items", Media.videoId(arg("url"))?.takeIf { "youtu" in arg("url") }?.let { Captions.list(media.details(it).captions, Settings.isEnglish) } ?: JSONArray())
-            "caption" -> JSONObject().put("cues", Captions.read(media.details(checkNotNull(Media.videoId(arg("url")))).captions[arg("i").toInt()], arg("to"), log))
+            "captions" -> if (Mine.owns(arg("url"))) JSONObject().put("items", Captions.list(own(arg("url"))?.let(Subtitles::of).orEmpty(), Settings.isEnglish)) else JSONObject().put("items", Media.videoId(arg("url"))?.takeIf { "youtu" in arg("url") }?.let { Captions.list(media.details(it).captions, Settings.isEnglish) } ?: JSONArray())
+            "caption" -> JSONObject().put("cues", Captions.read((if (Mine.owns(arg("url"))) Subtitles.of(checkNotNull(own(arg("url"))) { "no file" }) else media.details(checkNotNull(Media.videoId(arg("url")))).captions)[arg("i").toInt()], arg("to"), log))
             else -> null
         }
     }

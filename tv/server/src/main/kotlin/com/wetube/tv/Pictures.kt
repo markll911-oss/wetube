@@ -45,34 +45,6 @@ class Pictures(private val folder: File) {
         } finally { turns.release() }
     }
 
-    /** Null when it is small enough already, or of a kind Java does not read (WebP): the original goes out then. */
-    private fun smaller(data: ByteArray, width: Int): ByteArray? {
-        var image: BufferedImage = ImageIO.read(data.inputStream()) ?: return null
-        if (image.width <= width) return null
-        val height = maxOf(1, image.height * width / image.width)
-        // By halves first, else fine lines break up.
-        while (image.width >= width * 2) image = drawn(image, image.width / 2, maxOf(1, image.height / 2))
-        image = drawn(image, width, height)
-        val writer = ImageIO.getImageWritersByFormatName("jpeg").next()
-        return ByteArrayOutputStream().also { out ->
-            ImageIO.createImageOutputStream(out).use { s ->
-                writer.output = s
-                writer.write(null, IIOImage(image, null, null), writer.defaultWriteParam.apply { compressionMode = ImageWriteParam.MODE_EXPLICIT; compressionQuality = .84f })
-            }
-            writer.dispose()
-        }.toByteArray().takeIf { it.size < data.size }
-    }
-
-    private fun drawn(from: Image, w: Int, h: Int) = BufferedImage(w, h, BufferedImage.TYPE_INT_RGB).apply {
-        createGraphics().run { setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC); drawImage(from, 0, 0, w, h, null); dispose() }
-    }
-
-    private fun type(d: ByteArray) = when {
-        d.size > 12 && String(d, 8, 4, Charsets.ISO_8859_1) == "WEBP" -> "image/webp"
-        d.size > 4 && String(d, 1, 3, Charsets.ISO_8859_1) == "PNG" -> "image/png"
-        else -> "image/jpeg"
-    }
-
     /** About 100 MB at most; the oldest go first. */
     private fun tidy() {
         val files = folder.listFiles().orEmpty().filter { it.isFile }
@@ -81,6 +53,34 @@ class Pictures(private val folder: File) {
     }
 
     companion object {
+        /** Null when it is small enough already, or of a kind Java does not read (WebP): the original goes out then. */
+        fun smaller(data: ByteArray, width: Int): ByteArray? {
+            var image: BufferedImage = ImageIO.read(data.inputStream()) ?: return null
+            if (image.width <= width) return null
+            val height = maxOf(1, image.height * width / image.width)
+            // By halves first, else fine lines break up.
+            while (image.width >= width * 2) image = drawn(image, image.width / 2, maxOf(1, image.height / 2))
+            image = drawn(image, width, height)
+            val writer = ImageIO.getImageWritersByFormatName("jpeg").next()
+            return ByteArrayOutputStream().also { out ->
+                ImageIO.createImageOutputStream(out).use { s ->
+                    writer.output = s
+                    writer.write(null, IIOImage(image, null, null), writer.defaultWriteParam.apply { compressionMode = ImageWriteParam.MODE_EXPLICIT; compressionQuality = .84f })
+                }
+                writer.dispose()
+            }.toByteArray().takeIf { it.size < data.size }
+        }
+
+        private fun drawn(from: Image, w: Int, h: Int) = BufferedImage(w, h, BufferedImage.TYPE_INT_RGB).apply {
+            createGraphics().run { setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC); drawImage(from, 0, 0, w, h, null); dispose() }
+        }
+
+        fun type(d: ByteArray) = when {
+            d.size > 12 && String(d, 8, 4, Charsets.ISO_8859_1) == "WEBP" -> "image/webp"
+            d.size > 4 && String(d, 1, 3, Charsets.ISO_8859_1) == "PNG" -> "image/png"
+            else -> "image/jpeg"
+        }
+
         private const val MAX = 5 * 1024 * 1024
         private const val KEEP = 3000
         private val SITES = listOf("ytimg.com", "ggpht.com", "googleusercontent.com", "dmcdn.net")

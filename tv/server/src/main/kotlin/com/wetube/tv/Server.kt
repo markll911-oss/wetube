@@ -138,6 +138,9 @@ class Server(ports: List<Int>, private val media: Media, private val api: Api, p
                 if (mpd == null) x.text(404, "no manifest") else x.send(200, "application/dash+xml", mpd.toByteArray())
             }
             path.startsWith("/media/") -> stream(x, path.substringAfterLast('/').substringBefore('.'))
+            path.startsWith("/poster/") -> api.movies?.poster(path.removePrefix("/poster/")).let { p ->
+                if (p == null) x.text(404, "no poster") else { x.responseHeaders["Cache-Control"] = "public, max-age=604800"; x.send(200, Pictures.type(p), p) }
+            }
             path.startsWith("/file/") -> file(x, api.own(Mine.url(path)))
             path == "/opening-sound" -> opening.read().let { if (it == null) x.text(404, "no sound") else x.part(it.first, it.second) }
             path == "/" -> { remote.prepare(x.remoteAddress.address); x.resource("tv.html") }

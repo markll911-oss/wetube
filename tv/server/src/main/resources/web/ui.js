@@ -281,7 +281,7 @@ function ago(at) {
 /** Where the computer hands out pictures: its second port once that has answered. */
 let pics = '';
 { const p = document.documentElement.dataset.pics, at = p && location.protocol + '//' + location.hostname + ':' + p; if (at) fetch(at + '/logo.png', { mode: 'no-cors' }).then(() => { pics = at; }).catch(() => {}); }
-const small = url => /^https?:\/\/[^/]*\.(ytimg|ggpht|dmcdn)\.(com|net)\//.test(url) ? pics + '/pic?w=' + (lib.settings.light || innerWidth * devicePixelRatio < 1500 ? 384 : 576) + '&u=' + encodeURIComponent(url) : url;
+const small = url => /^\/poster\//.test(url) ? pics + url : /^https?:\/\/[^/]*\.(ytimg|ggpht|dmcdn)\.(com|net)\//.test(url) ? pics + '/pic?w=' + (lib.settings.light || innerWidth * devicePixelRatio < 1500 ? 384 : 576) + '&u=' + encodeURIComponent(url) : url;
 // The glow around a tile only comes when the remote rests on it.
 { let timer = 0, lit = null;
   addEventListener('focusin', e => {
@@ -342,7 +342,7 @@ function newList(v, then) {
 
 /** How many videos stand beside each other. */
 const ACROSS = 3;
-const rows = cards => { const all = []; for (let i = 0; i < cards.length; i += ACROSS) all.push(h('div', 'r three', ...cards.slice(i, i + ACROSS))); return all; };
+const rows = (cards, across = ACROSS) => { const all = []; for (let i = 0; i < cards.length; i += across) all.push(h('div', across === ACROSS ? 'r three' : 'r posters', ...cards.slice(i, i + across))); return all; };
 /** Videos in rows of three; [load] gives {items, more}, and the rest is read when the viewer comes near the end. */
 function grid(host, load, empty, queued, quiet) {
   const box = h('div'), end = h('div', 'note'); host.append(box, end);

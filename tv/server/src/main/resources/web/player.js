@@ -507,17 +507,20 @@ class Player {
     if (!list.length) { toast(T('لا توجد ترجمة لهذا الفيديو', 'This video has no captions')); return; }
     const now = this.shown;
     // The viewer's choice stays for the next videos too.
-    const pick = c => { change('settings', { captions: c ? c.lang : '' }); this.say(c, true); };
+    const pick = c => { if (own(this.item)) try { localStorage.setItem('filmwords', c ? '' : 'off'); } catch (e) { /* no storage */ } change('settings', { captions: c ? c.lang : '' }); this.say(c, true); };
     choose(T('الترجمة', 'Captions'), [{ name: T('إيقاف', 'Off'), on: !now, act: () => pick(null) },
       ...list.map(c => ({ name: c.name, on: now && now.i === c.i && now.to === c.to, act: () => pick(c) }))]);
   }
   /** Shows captions in the language chosen before, when this video has them. */
   async caption() {
-    const want = lib.settings.captions, me = this.run;
+    // Arabic subtitles lying beside a film are there to be seen, unless the viewer turned them off.
+    let off = false; try { off = localStorage.getItem('filmwords') === 'off'; } catch (e) { /* no storage */ }
+    const beside = own(this.item) && !lib.settings.captions && !off;
+    const want = lib.settings.captions || (beside ? 'ar' : ''), me = this.run;
     this.shown = null;
     if (!want || this.live) return;
     try {
-      const list = (await api('captions', { url: this.item.url })).items, c = list.find(x => x.lang.split('-')[0] === want.split('-')[0]);
+      const list = (await api('captions', { url: this.item.url })).items, c = list.find(x => x.lang.split('-')[0] === want.split('-')[0] && !(beside && x.to));
       if (me === this.run && c) this.say(c, false);
     } catch (e) { report('الترجمة: ' + e.message); }
   }

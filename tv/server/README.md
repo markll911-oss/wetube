@@ -26,6 +26,7 @@ Screens: `web/ui.js` (remote, focus, cards), `player.js`, `screens.js`. The JSON
 - My videos: `Mine.kt` lists the files in `Videos\WeTube` (Windows) or `videos` in the data folder (elsewhere) and `Server` sends them unchanged,
   so what plays depends on the TV (LG's "AV Format on webOS TV 22"). `MINE=<folder>` with `ServerTestKt` tries it.
 - My movies: `Movies.kt` reads external disks (found by how Windows says they are connected) or the folder named on the setup page, and never writes to them.
+  Posters (`Posters.kt`) come from a picture beside the film or from Wikipedia, only for names that are surely a film's. Subtitles: `Subtitles.kt`.
   `DISK=<folder>` with `ServerTestKt` stands in for a disk. The disk lookup itself runs only on Windows.
 - `search.js`: own keyboard; speech comes only through a focused text box, which the TV fills (`talk`).
 - Speed on the TV: `.view` must stay its own layer and nothing may slide, fade or blur while moving about. Sliding over the page's gradient cost about 265 ms of drawing a press on a slowed Chromium 87; a jump costs about 4.

@@ -17,8 +17,9 @@ jobs:
         with: { distribution: temurin, java-version: '21' }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.14.3' }
-      - run: gradle test --tests "*films*" --tests "*ownFiles*" --tests "*windowsTells*"
+      - run: gradle test --tests "*films*" --tests "*ownFiles*" --tests "*windowsTells*" --tests "*osters*" --tests "*subtitles*"
         working-directory: tv/server
+        env: { LIVE: '1' }
   check:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20

@@ -12,7 +12,7 @@ import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
 
 /** Shown on every page, so it is clear which copy answers. Raise it with each package. */
-const val VERSION = 31
+const val VERSION = 32
 
 private const val PORT = 8787
 
@@ -54,7 +54,7 @@ fun main(args: Array<String>) {
     val library = Library(File(dataFolder(), "library.json"))
     val account = Account(File(dataFolder(), "account"), log).apply { prepare() }
     val media = Media(log = log, wanted = { library.quality }, account = account)
-    val api = Api(media, library, log, File(dataFolder(), "screens.json"), File(dataFolder(), "shows.json"), Mine(videosFolder()), Movies(File(dataFolder(), "movies-folder.txt"), log))
+    val api = Api(media, library, log, File(dataFolder(), "screens.json"), File(dataFolder(), "shows.json"), Mine(videosFolder()), Movies(File(dataFolder(), "movies-folder.txt"), log, Posters(File(dataFolder(), "posters"), log)))
     Thread {
         // Right after Windows starts, the network is often not there yet.
         for (i in 1..60) if (quiet && homeAddresses().isEmpty()) Thread.sleep(1000)
