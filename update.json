@@ -1,7 +1,7 @@
 {
-  "version": "8.1",
-  "versionCode": 72,
+  "version": "8.2",
+  "versionCode": 73,
   "apk": "https://raw.githubusercontent.com/markll911-oss/wetube/main/releases/WeTube.apk",
-  "notes": "شكل جديد: بطاقات كبيرة للفيديوهات الرائجة في الرئيسية، وأقسام على شكل أزرار، وشريط تنقل عائم، وزوايا أنعم. وصار أول العناوين الإنجليزية الطويلة ما ينقص في الواجهة العربية.",
-  "notes_en": "New look: big cards for trending videos on the home page, topic buttons, a floating tab bar and softer corners. Long English titles no longer lose their first letters in the Arabic interface."
+  "notes": "تحديث مكتبة يوتيوب لآخر إصدار: إصلاح عدد مشاهدات الشورتس في صفحات القنوات.",
+  "notes_en": "YouTube library updated to its latest release: fixes Shorts view counts on channel pages."
 }
